@@ -63,6 +63,7 @@ import { downloadCsv } from '../utils/downloadCsv';
 import { transactionCsvRows } from '../utils/transactionCsv';
 import {
   DEFAULT_TYPE_KINDS,
+  applyClientTxnFilters,
   isDefaultTypeFilter,
   rowTypeTags,
   type AlertFilterKind,
@@ -171,6 +172,7 @@ export function TransactionsPage() {
   const [alertFilters, setAlertFilters] = useState<AlertFilterKind[]>([]);
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [formOwnerId, setFormOwnerId] = useState('');
   const [showDepositForm, setShowDepositForm] = useState(false);
@@ -677,6 +679,7 @@ export function TransactionsPage() {
 
   const {
     items,
+    allItems,
     total,
     totalPages,
     depositTotal,
@@ -865,6 +868,7 @@ export function TransactionsPage() {
 
       return {
         items: pageItems,
+        allItems: merged,
         total: matchingCount,
         totalPages: totalPagesCount,
         depositTotal: cardInflow,
@@ -943,6 +947,65 @@ export function TransactionsPage() {
 
   function resetPage() {
     setPage(1);
+  }
+
+  async function handleExportCsv() {
+    setExportingCsv(true);
+    try {
+      let rows = allItems;
+      // Server paging only loads the current page — fetch the full filtered set for export.
+      if (useServerPaging) {
+        const [depositPage, expensePage] = await Promise.all([
+          includeDeposits
+            ? api.getAllDeposits({
+                ...listFilters,
+                is_rental_income: depositTypeFilter,
+                include_running_balance: false,
+              })
+            : Promise.resolve({ items: [] }),
+          includeExpenses
+            ? api.getAllExpenses({
+                ...listFilters,
+                category: apiSection,
+                source: apiSource,
+                paid_by_resident: expenseResidentFilter,
+                paid_by_owner: expenseOwnerFilter,
+                include_running_balance: false,
+              })
+            : Promise.resolve({ items: [] }),
+        ]);
+        rows = applyClientTxnFilters(
+          mergeAndSortTransactions(
+            includeDeposits ? depositPage.items : [],
+            includeExpenses ? expensePage.items : [],
+          ),
+          { kinds, alertFilters, sections, sources, sourceFiles },
+        );
+        if (deferredSearch.trim()) {
+          rows = rows.filter((row) =>
+            matchesSearch(deferredSearch, [
+              row.client_prop_id,
+              row.property_name,
+              row.owner_name,
+              row.section,
+              row.notes,
+              row.company,
+              row.amount,
+              row.transaction_ref,
+              row.source_file,
+              row.source,
+              row.payment_method,
+              row.card_last4,
+              row.transaction_date,
+              row.kind,
+            ]),
+          );
+        }
+      }
+      downloadCsv(transactionCsvRows(rows), 'transactions.csv');
+    } finally {
+      setExportingCsv(false);
+    }
   }
 
   const hasActiveFilters = Boolean(
@@ -1125,12 +1188,13 @@ export function TransactionsPage() {
           </button>
           <button
             type="button"
-            onClick={() =>
-              downloadCsv(transactionCsvRows(items), 'transactions.csv')
-            }
+            onClick={() => {
+              void handleExportCsv();
+            }}
+            disabled={exportingCsv || isLoading}
             className="btn-secondary shrink-0"
           >
-            Export CSV
+            {exportingCsv ? 'Exporting…' : 'Export CSV'}
           </button>
         </div>
       </div>
@@ -1948,7 +2012,7 @@ export function TransactionsPage() {
                                   value={editForm.amount}
                                   onChange={(event) => patchEdit({ amount: event.target.value })}
                                 />
-                              </label>
+        </label>
                               {row.kind === 'expense' ? (
                                 <>
                                   <label className="text-sm min-w-0">

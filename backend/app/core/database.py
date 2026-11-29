@@ -41,6 +41,7 @@ def init_db() -> None:
     _ensure_sqlite_incomplete_transaction_support()
     _ensure_sqlite_bank_reconcile_columns()
     _ensure_sqlite_indexes()
+    _ensure_expense_amount_allows_refunds()
     _backfill_transaction_refs_and_settings()
 
 
@@ -111,7 +112,7 @@ def _ensure_sqlite_source_file_columns() -> None:
 
 
 def _ensure_sqlite_incomplete_transaction_support() -> None:
-    """Support incomplete Excel imports: nullable dates, needs_review, amount >= 0."""
+    """Support incomplete Excel imports: nullable dates, needs_review, refund Amounts."""
     settings = get_settings()
     if not settings.database_url.startswith("sqlite"):
         return
@@ -131,9 +132,23 @@ def _ensure_sqlite_incomplete_transaction_support() -> None:
                     f"ALTER TABLE {table} ADD COLUMN review_reasons VARCHAR(255)"
                 )
 
-        # Rebuild expenses if date is NOT NULL or old amount > 0 check remains
+        # Rebuild expenses if date is NOT NULL or old amount sign checks remain
         _rebuild_expenses_for_incomplete(conn)
         _rebuild_deposits_for_incomplete(conn)
+
+
+def _ensure_expense_amount_allows_refunds() -> None:
+    """Drop legacy non-negative expense checks so Excel Amount refunds can import."""
+    settings = get_settings()
+    if settings.database_url.startswith("sqlite"):
+        return
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "ALTER TABLE expenses DROP CONSTRAINT IF EXISTS ck_expenses_amount_non_negative"
+        )
+        conn.exec_driver_sql(
+            "ALTER TABLE expenses DROP CONSTRAINT IF EXISTS ck_expenses_amount_positive"
+        )
 
 
 def _rebuild_expenses_for_incomplete(conn) -> None:
@@ -142,12 +157,18 @@ def _rebuild_expenses_for_incomplete(conn) -> None:
         return
     cols = {row[1]: row for row in rows}
     date_notnull = bool(cols.get("transaction_date") and cols["transaction_date"][3])
-    # Always rebuild once if we still have the old positive-only check name in sqlite_master
+    # Rebuild once if we still have an old amount-sign CHECK on expenses
     checks = conn.exec_driver_sql(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='expenses'"
     ).fetchone()
     sql = (checks[0] or "") if checks else ""
-    needs_rebuild = date_notnull or "amount > 0" in sql or "ck_expenses_amount_positive" in sql
+    needs_rebuild = (
+        date_notnull
+        or "amount > 0" in sql
+        or "amount >= 0" in sql
+        or "ck_expenses_amount_positive" in sql
+        or "ck_expenses_amount_non_negative" in sql
+    )
     if not needs_rebuild:
         return
 
@@ -178,7 +199,6 @@ def _rebuild_expenses_for_incomplete(conn) -> None:
             review_reasons VARCHAR(255),
             created_at DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP),
             updated_at DATETIME NOT NULL DEFAULT (CURRENT_TIMESTAMP),
-            CONSTRAINT ck_expenses_amount_non_negative CHECK (amount >= 0),
             CONSTRAINT uq_expenses_import_key UNIQUE (import_key),
             FOREIGN KEY(property_id) REFERENCES properties (id)
         )

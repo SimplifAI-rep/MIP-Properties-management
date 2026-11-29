@@ -6,7 +6,6 @@ from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
-    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -53,7 +52,7 @@ PAYMENT_METHODS = (
 class Expense(Base, TimestampMixin):
     __tablename__ = "expenses"
     __table_args__ = (
-        CheckConstraint("amount >= 0", name="ck_expenses_amount_non_negative"),
+        # 0 = incomplete import; negative = Excel Amount refund (reduces company float).
         UniqueConstraint("import_key", name="uq_expenses_import_key"),
         UniqueConstraint("transaction_ref", name="uq_expenses_transaction_ref"),
         Index("ix_expenses_property_date", "property_id", "transaction_date"),
@@ -79,7 +78,7 @@ class Expense(Base, TimestampMixin):
     )
     # Nullable when imported incomplete (missing Excel date) — needs_review=True
     transaction_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    # 0 allowed for incomplete rows missing Amount
+    # 0 = incomplete missing Amount; negative = ledger refund
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="ILS")
     # Free-text allowed (client Section values); preferred enums above for UI filters

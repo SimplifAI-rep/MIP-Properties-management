@@ -445,7 +445,8 @@ class ExpenseCreate(BaseModel):
 class ExpenseUpdate(BaseModel):
     property_id: UUID | None = None
     transaction_date: date | None = None
-    amount: Decimal | None = Field(default=None, ge=0)
+    # Negative allowed for ledger refunds imported from Excel Amount.
+    amount: Decimal | None = None
     currency: str | None = None
     category: str | None = None
     source: str | None = None

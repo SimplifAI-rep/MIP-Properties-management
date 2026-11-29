@@ -251,7 +251,7 @@ def _clear_review_if_complete(expense: Expense, prop: Property | None = None) ->
         getattr(expense, "needs_review", False)
         and expense.transaction_date is not None
         and expense.amount is not None
-        and expense.amount > 0
+        and expense.amount != 0
         and (prop is None or prop.client_prop_id != "UNASSIGNED")
     ):
         expense.needs_review = False

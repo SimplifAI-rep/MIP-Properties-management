@@ -277,7 +277,7 @@ def count_management_rows(path: Path) -> dict[str, int]:
                 continue
 
             tx_date = _parse_date(col("date"))
-            amount = _parse_amount(col("amount"))
+            amount = _parse_amount(col("amount"), signed=True)
             inflow = _parse_amount(col("inflow"))
             resident = _parse_amount(col("he_she_paid"))
             owner = _parse_amount(col("owner_paid"))

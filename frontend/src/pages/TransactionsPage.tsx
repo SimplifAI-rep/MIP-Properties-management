@@ -130,7 +130,10 @@ function rowToEditForm(row: Transaction, ownerId = ''): TransactionEditForm {
     owner_id: ownerId,
     property_id: row.property_id,
     transaction_date: row.transaction_date ?? undefined,
-    amount: Number(row.amount) > 0 ? row.amount : '',
+    amount:
+      row.amount != null && row.amount !== '' && Number(row.amount) !== 0
+        ? row.amount
+        : '',
     section: row.kind === 'expense' ? row.section : '',
     notes: row.notes ?? '',
     company: row.company ?? '',
@@ -964,8 +967,13 @@ export function TransactionsPage() {
       setEditError(validationError('Please choose an owner and a property.'));
       return;
     }
-    if (!editForm.transaction_date || !editForm.amount || Number(editForm.amount) <= 0) {
-      setEditError(validationError('Please enter a date and an amount greater than 0.'));
+    if (
+      !editForm.transaction_date ||
+      !editForm.amount ||
+      !Number.isFinite(Number(editForm.amount)) ||
+      Number(editForm.amount) === 0
+    ) {
+      setEditError(validationError('Please enter a date and a non-zero amount.'));
       return;
     }
     if (editForm.kind === 'expense' && editForm.payment_method === 'credit_card' && !editForm.card_last4) {
@@ -1644,8 +1652,8 @@ export function TransactionsPage() {
                   );
                   setPropertyIds(pruned.propertyIds);
                   setClientPropIds(pruned.clientPropIds);
-                  resetPage();
-                }}
+              resetPage();
+            }}
                 placeholder="All statuses"
                 searchPlaceholder="Search status…"
               />
@@ -1896,13 +1904,12 @@ export function TransactionsPage() {
                                 <span className="label-text">Amount</span>
                                 <input
                                   type="number"
-                                  min="0.01"
                                   step="0.01"
                                   className="field"
                                   value={editForm.amount}
                                   onChange={(event) => patchEdit({ amount: event.target.value })}
                                 />
-        </label>
+                              </label>
                               {row.kind === 'expense' ? (
                                 <>
                                   <label className="text-sm min-w-0">

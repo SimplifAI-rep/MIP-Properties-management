@@ -14,6 +14,7 @@ from __future__ import annotations
 import gc
 import logging
 import re
+import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -527,7 +528,12 @@ def _parse_date(value: Any) -> date | None:
     return parsed
 
 
-def _parse_amount(value: Any) -> Decimal | None:
+def _parse_amount(value: Any, *, signed: bool = False) -> Decimal | None:
+    """Parse a ledger money cell.
+
+    By default magnitudes are absolute (Inflow / He-She / bank columns).
+    Pass signed=True for the Amount column so Excel refunds like -108 stay negative.
+    """
     if value is None:
         return None
     if isinstance(value, Decimal):
@@ -542,7 +548,9 @@ def _parse_amount(value: Any) -> Decimal | None:
             return None
     if amount == 0:
         return None
-    return abs(amount).quantize(Decimal("0.01"))
+    if not signed:
+        amount = abs(amount)
+    return amount.quantize(Decimal("0.01"))
 
 
 def _mgmt_import_key(
@@ -1205,17 +1213,113 @@ class ClientDataImportService:
             return buffer
         return self._get_or_create_owner_shared_property(owner)
 
+    def _ensure_sibling_property(
+        self,
+        prop_raw: Any,
+        default_prop: Property,
+    ) -> Property | None:
+        """Create a Prop ID found on another property's sheet under that same owner.
+
+        Example: sheet ``25`` has rows with Prop ID ``16`` → create/return property 16
+        owned by whoever owns 25 (not PAST CLIENTS / BUFFER).
+        """
+        from app.services.holding import AWAITING_RETURN_PROP_ID, UNASSIGNED_PROP_ID
+
+        if prop_raw is None or is_combined_prop_id(prop_raw):
+            return None
+        key = normalize_prop_key(prop_raw)
+        if not key or key in {BUFFER_PROP_ID, AWAITING_RETURN_PROP_ID, UNASSIGNED_PROP_ID}:
+            return None
+        existing = self.properties_by_id.get(key) or self._resolve_property(prop_raw)
+        if existing is not None:
+            return existing
+
+        owner = self.db.get(Owner, default_prop.owner_id)
+        if owner is None:
+            return None
+        if owner.name in {
+            COMPANY_OWNER_NAME,
+            PAST_CLIENTS_OWNER_NAME,
+            BUFFER_OWNER_NAME,
+        }:
+            return None
+
+        listed = key in self.current_client_ids or key in self.listed_client_ids
+        status = "active" if listed else (default_prop.status or "active")
+        if status not in {"active", "inactive"}:
+            status = "active"
+        prop = Property(
+            owner_id=owner.id,
+            client_prop_id=key,
+            name=f"Property {key}",
+            status=status,
+        )
+        self.db.add(prop)
+        self.db.flush()
+        self.properties_by_id[key] = prop
+        self._register_aliases(key, prop_raw)
+        self.listed_client_ids.add(key)
+        if prop.status == "active":
+            self.current_client_ids.add(key)
+        self.stats.properties_created += 1
+        if len(self.stats.warnings) < MAX_WARNING_MESSAGES:
+            self.stats.warnings.append(
+                f"Created property {key} from sheet default "
+                f"{default_prop.client_prop_id!r} (same owner as {owner.name})"
+            )
+        return prop
+
     def _resolve_ledger_property(
         self,
         prop_raw: Any,
         default_prop_id: str | None,
     ) -> Property | None:
+        default_prop = (
+            self.properties_by_id.get(default_prop_id) if default_prop_id else None
+        )
         if is_combined_prop_id(prop_raw):
+            # Materialize sibling Prop IDs under the sheet owner before SHARED mapping.
+            if default_prop is not None:
+                for part in split_combined_prop_keys(prop_raw):
+                    if self._resolve_property(part) is None:
+                        self._ensure_sibling_property(part, default_prop)
             return self._resolve_combined_property(prop_raw)
         prop = self._resolve_property(prop_raw) if prop_raw is not None else None
-        if prop is None and default_prop_id:
-            prop = self.properties_by_id.get(default_prop_id)
+        if prop is None and default_prop is not None and prop_raw is not None:
+            prop = self._ensure_sibling_property(prop_raw, default_prop)
+        if prop is None and default_prop is not None:
+            prop = default_prop
         return prop
+
+    def _ensure_empty_shared_for_sheet_owners(
+        self,
+        owner_prop_ids: dict[uuid.UUID, set[str]],
+    ) -> None:
+        """If a sheet used ≥2 Prop IDs for one owner, ensure that owner has a SHARED property.
+
+        Combined rows still land on SHARED; this also creates an empty SHARED when the
+        sheet only has separate rows (e.g. 16 and 25 on tab 25, no 16/25 row).
+        """
+        for owner_id, prop_ids in owner_prop_ids.items():
+            real_ids = {
+                pid
+                for pid in prop_ids
+                if pid
+                and not looks_like_shared_prop(pid)
+                and pid not in {BUFFER_PROP_ID}
+            }
+            if len(real_ids) < 2:
+                continue
+            owner = self.db.get(Owner, owner_id)
+            if owner is None:
+                continue
+            if owner.name in {
+                COMPANY_OWNER_NAME,
+                PAST_CLIENTS_OWNER_NAME,
+                BUFFER_OWNER_NAME,
+            }:
+                continue
+            self._get_or_create_owner_shared_property(owner)
 
     def _import_client_list(self) -> None:
         path = self.data_dir / CLIENT_LIST_FILE
@@ -1562,6 +1666,7 @@ class ClientDataImportService:
             "rental_income": 0,
         }
         header_idx: dict[str, int] | None = None
+        owner_prop_ids: dict[uuid.UUID, set[str]] = {}
 
         # read_only mode can under-report dimensions; clear so all rows stream
         reset_dims = getattr(ws, "reset_dimensions", None)
@@ -1594,6 +1699,18 @@ class ClientDataImportService:
 
             prop_raw = col("prop_id")
             prop = self._resolve_ledger_property(prop_raw, default_prop_id)
+            if prop is not None and not is_combined_prop_id(prop_raw):
+                owner_prop_ids.setdefault(prop.owner_id, set()).add(prop.client_prop_id)
+            elif prop is not None and is_combined_prop_id(prop_raw):
+                # Combined rows already resolve to SHARED; still count sibling keys
+                # so empty SHARED is ensured even when only one combined row exists.
+                owner_prop_ids.setdefault(prop.owner_id, set()).add(prop.client_prop_id)
+                for part in split_combined_prop_keys(prop_raw):
+                    sibling = self._resolve_property(part)
+                    if sibling is not None:
+                        owner_prop_ids.setdefault(sibling.owner_id, set()).add(
+                            sibling.client_prop_id
+                        )
             if prop is None:
                 counts["skipped"] += 1
                 self.stats.rows_skipped_empty += 1
@@ -1617,7 +1734,8 @@ class ClientDataImportService:
                 continue
 
             tx_date = _parse_date(col("date"))
-            amount = _parse_amount(col("amount"))
+            # Amount keeps Excel sign so refunds (negative Amount) reduce company float.
+            amount = _parse_amount(col("amount"), signed=True)
             inflow = _parse_amount(col("inflow"))
             resident_paid_amount = _parse_amount(col("he_she_paid"))
             owner_paid_amount = _parse_amount(col("owner_paid"))
@@ -1960,6 +2078,7 @@ class ClientDataImportService:
                         import_key=import_key,
                     )
 
+        self._ensure_empty_shared_for_sheet_owners(owner_prop_ids)
         self.stats.sheet_counts[sheet_label] = counts
 
     def _detect_ledger_header(self, values: list[Any]) -> dict[str, int] | None:

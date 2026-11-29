@@ -209,6 +209,58 @@ def _write_mini_client_data(data_dir: Path) -> None:
     mgmt.save(data_dir / MANAGEMENT_FILE)
 
 
+def test_parse_amount_preserves_refund_sign():
+    from app.services.client_import import _parse_amount
+
+    assert _parse_amount(-108) == Decimal("108.00")
+    assert _parse_amount(-108, signed=True) == Decimal("-108.00")
+    assert _parse_amount(" -108.5 ", signed=True) == Decimal("-108.50")
+    assert _parse_amount(-50) == Decimal("50.00")
+
+
+def test_negative_amount_refund_imports_with_sign(db, tmp_path):
+    clients = Workbook()
+    ws = clients.active
+    ws.title = "current clients"
+    ws.append(["Property number", "Last", "First", "Hebrew", "Address", "City"])
+    ws.append(["5", "Jacobson", "Hal", None, "Tzahal 5", "Zichron"])
+    clients.save(tmp_path / CLIENT_LIST_FILE)
+
+    mgmt = Workbook()
+    sheet = mgmt.active
+    sheet.title = "05 ex"
+    sheet.append(["Prop ID", "Date", "Section", "Amount", "Inflow", "Notes"])
+    sheet.append(["05", date(2022, 10, 12), "Sim card prepaid + delivery", 108, None, None])
+    sheet.append(
+        ["05", date(2022, 10, 12), "Refund sim card prepaid + delivery", -108, None, None]
+    )
+    sheet.append(["05", date(2022, 10, 13), "Prepaid", None, 200, None])
+    mgmt.save(tmp_path / MANAGEMENT_FILE)
+
+    stats = import_client_data(
+        db,
+        data_dir=tmp_path,
+        include_bank=False,
+        include_credit_cards=False,
+    )
+    assert not stats.errors
+
+    prop = db.scalars(select(Property).where(Property.client_prop_id == "5")).one()
+    expenses = list(
+        db.scalars(select(Expense).where(Expense.property_id == prop.id)).all()
+    )
+    amounts = sorted(row.amount for row in expenses)
+    assert amounts == [Decimal("-108.00"), Decimal("108.00")]
+    assert sum(amounts, Decimal("0")) == Decimal("0.00")
+
+    from app.services.running_balance import property_float_totals
+
+    totals = property_float_totals(db, [prop.id])[prop.id]
+    assert totals.outgoing == Decimal("0.00")
+    assert totals.incoming == Decimal("200.00")
+    assert totals.net == Decimal("200.00")
+
+
 def test_duplicate_ledger_rows_with_amount_all_import(db, tmp_path):
     _write_mini_client_data(tmp_path)
     stats = import_client_data(
@@ -278,7 +330,56 @@ def test_reset_import_marks_dated_transactions_verified(db, tmp_path):
     assert opening is None
 
 
+def test_sheet_25_creates_sibling_16_and_empty_shared(db, tmp_path):
+    """Tab 25 with Prop IDs 25 and 16 creates both properties + empty SHARED."""
+    clients = Workbook()
+    ws = clients.active
+    ws.title = "current clients"
+    ws.append(["Property number", "Last", "First", "Hebrew", "Address", "City"])
+    ws.append(["25", "Shapira", "Rafael", None, "Derech Sara 25", "Zichron"])
+    clients.save(tmp_path / CLIENT_LIST_FILE)
+
+    mgmt = Workbook()
+    sheet = mgmt.active
+    sheet.title = "25"
+    sheet.append(["Prop ID", "Date", "Section", "Amount", "Inflow", "Notes"])
+    sheet.append(["25", date(2026, 1, 10), "Electric", 100, None, "on 25"])
+    sheet.append(["16", date(2026, 1, 11), "Water", 40, None, "on 16"])
+    sheet.append(["25", date(2026, 1, 12), "Prepaid", None, 200, "inflow 25"])
+    mgmt.save(tmp_path / MANAGEMENT_FILE)
+
+    stats = import_client_data(
+        db,
+        data_dir=tmp_path,
+        include_bank=False,
+        include_credit_cards=False,
+    )
+    assert not stats.errors
+
+    by_id = {prop.client_prop_id: prop for prop in db.scalars(select(Property)).all()}
+    assert "25" in by_id
+    assert "16" in by_id
+    assert by_id["16"].owner_id == by_id["25"].owner_id
+
+    owner = db.get(Owner, by_id["25"].owner_id)
+    assert owner is not None
+    shared_id = owner_shared_client_prop_id(owner.name)
+    assert shared_id in by_id
+    assert by_id[shared_id].owner_id == owner.id
+
+    expenses = list(db.scalars(select(Expense)).all())
+    deposits = list(db.scalars(select(Deposit)).all())
+    assert {(e.property_id, e.amount) for e in expenses} == {
+        (by_id["25"].id, Decimal("100.00")),
+        (by_id["16"].id, Decimal("40.00")),
+    }
+    assert len(deposits) == 1 and deposits[0].property_id == by_id["25"].id
+    # SHARED exists but has no transactions yet (no 16/25 combined row)
+    assert not any(row.property_id == by_id[shared_id].id for row in expenses + deposits)
+
+
 def test_silver_shared_property_from_combined_prop_ids(db, tmp_path):
+
     clients = Workbook()
     ws = clients.active
     ws.title = "current clients"

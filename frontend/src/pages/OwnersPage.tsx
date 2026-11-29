@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
@@ -12,9 +12,11 @@ import {
   formatCurrency,
   LoadingState,
 } from '../components/ui/States';
+import { TableSearchField } from '../components/ui/TableSearchField';
 import { Tooltip } from '../components/ui/Tooltip';
 import type { OwnerDetail, OwnerSummary } from '../types';
 import { getUserErrorMessage } from '../utils/errors';
+import { matchesSearch } from '../utils/searchText';
 import {
   ownerTransactionsState,
   propertyTransactionsState,
@@ -174,6 +176,8 @@ export function OwnersPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [ownerFilterIds, setOwnerFilterIds] = useState<string[]>([]);
   const [ownerStatuses, setOwnerStatuses] = useState<OwnerStatusFilter[]>(['active']);
+  const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
@@ -269,10 +273,24 @@ export function OwnersPage() {
     [statusFilteredOwners],
   );
   const owners = useMemo(() => {
-    if (!ownerFilterIds.length) return statusFilteredOwners;
-    const selected = new Set(ownerFilterIds);
-    return statusFilteredOwners.filter((owner) => selected.has(owner.id));
-  }, [statusFilteredOwners, ownerFilterIds]);
+    let rows = statusFilteredOwners;
+    if (ownerFilterIds.length) {
+      const selected = new Set(ownerFilterIds);
+      rows = rows.filter((owner) => selected.has(owner.id));
+    }
+    if (deferredSearch.trim()) {
+      rows = rows.filter((owner) =>
+        matchesSearch(deferredSearch, [
+          owner.name,
+          owner.contact_email,
+          owner.contact_phone,
+          ...(owner.client_prop_ids ?? []),
+          String(owner.property_count),
+        ]),
+      );
+    }
+    return rows;
+  }, [statusFilteredOwners, ownerFilterIds, deferredSearch]);
 
   const ownerStatusOptions = useMemo(
     () => [
@@ -380,7 +398,12 @@ export function OwnersPage() {
         {createError ? <p className="text-sm text-negative">{createError}</p> : null}
       </section>
 
-      <div className="filter-panel max-w-3xl md:grid-cols-2">
+      <div className="filter-panel max-w-4xl md:grid-cols-3">
+        <TableSearchField
+          value={search}
+          onChange={setSearch}
+          placeholder="Name, email, phone, Prop ID…"
+        />
         <SearchableMultiSelect
           label="Owner status"
           tip="Active owners have at least one active property. Inactive means every linked property is inactive."
@@ -540,7 +563,13 @@ export function OwnersPage() {
         </div>
         {owners.length === 0 ? (
           <div className="p-5">
-            <EmptyState message="No property owners found." />
+            <EmptyState
+              message={
+                deferredSearch.trim() || ownerFilterIds.length
+                  ? 'No owners match the current search or filters.'
+                  : 'No property owners found.'
+              }
+            />
           </div>
         ) : null}
       </section>

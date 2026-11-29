@@ -117,10 +117,22 @@ def looks_like_shared_prop(*values: Any) -> bool:
 
 
 def unique_listed_prefix_match(key: str, listed_ids: Iterable[str]) -> str | None:
-    """Map a truncated ledger code onto a unique listed Final # (1008BEL → 1008BELL)."""
+    """Map a truncated ledger code onto a unique listed Final # (1008BEL → 1008BELL).
+
+    The listed id must continue with a letter so pure numeric prefixes never steal a
+    longer number (``16`` must not match listed ``162``).
+    """
     if not key:
         return None
-    matches = sorted({cid for cid in listed_ids if cid.startswith(key) and cid != key})
+    matches = sorted(
+        {
+            cid
+            for cid in listed_ids
+            if cid.startswith(key)
+            and cid != key
+            and cid[len(key) : len(key) + 1].isalpha()
+        }
+    )
     if len(matches) == 1:
         return matches[0]
     return None
@@ -1285,6 +1297,16 @@ class ClientDataImportService:
                         self._ensure_sibling_property(part, default_prop)
             return self._resolve_combined_property(prop_raw)
         prop = self._resolve_property(prop_raw) if prop_raw is not None else None
+        key = normalize_prop_key(prop_raw) if prop_raw is not None else None
+        # Reject numeric prefix expansions (16 → 162) so sibling creation can run.
+        if (
+            prop is not None
+            and key
+            and prop.client_prop_id != key
+            and prop.client_prop_id.startswith(key)
+            and prop.client_prop_id[len(key) : len(key) + 1].isdigit()
+        ):
+            prop = None
         if prop is None and default_prop is not None and prop_raw is not None:
             prop = self._ensure_sibling_property(prop_raw, default_prop)
         if prop is None and default_prop is not None:

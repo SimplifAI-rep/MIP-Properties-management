@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
@@ -12,6 +12,7 @@ import {
   InlineError,
   LoadingState,
 } from '../components/ui/States';
+import { TableSearchField } from '../components/ui/TableSearchField';
 import { Tooltip } from '../components/ui/Tooltip';
 import type { OwnerSummary, Property, PropertyDetail } from '../types';
 import {
@@ -20,6 +21,7 @@ import {
 } from '../utils/transactionsNav';
 import { mergeAndSortTransactions } from '../utils/transactionView';
 import { getUserErrorMessage } from '../utils/errors';
+import { matchesSearch } from '../utils/searchText';
 
 const PROPERTY_COL_COUNT = 8;
 
@@ -216,6 +218,8 @@ export function PropertiesPage() {
   const queryClient = useQueryClient();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<unknown>(null);
+  const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [newOwnerId, setNewOwnerId] = useState('');
   const [newPropId, setNewPropId] = useState('');
   const [newName, setNewName] = useState('');
@@ -343,8 +347,21 @@ export function PropertiesPage() {
     );
   }
 
-  const properties = propertiesQuery.data ?? [];
   const owners = ownersQuery.data ?? [];
+  const properties = useMemo(() => {
+    const rows = propertiesQuery.data ?? [];
+    if (!deferredSearch.trim()) return rows;
+    return rows.filter((property) =>
+      matchesSearch(deferredSearch, [
+        property.client_prop_id,
+        property.name,
+        property.owner_name,
+        property.address,
+        property.city,
+        property.status,
+      ]),
+    );
+  }, [propertiesQuery.data, deferredSearch]);
 
   return (
     <div className="space-y-6">
@@ -467,6 +484,14 @@ export function PropertiesPage() {
         {createMessage ? <p className="text-sm text-positive">{createMessage}</p> : null}
         {createError ? <p className="text-sm text-negative">{createError}</p> : null}
       </section>
+
+      <div className="filter-panel max-w-xl md:grid-cols-1">
+        <TableSearchField
+          value={search}
+          onChange={setSearch}
+          placeholder="Prop ID, name, owner, address, city…"
+        />
+      </div>
 
       <section className="panel overflow-hidden">
         <div className="overflow-x-auto">
@@ -607,7 +632,13 @@ export function PropertiesPage() {
         </div>
         {properties.length === 0 ? (
           <div className="p-5">
-            <EmptyState message="No properties found. Import client Excel data from Data import." />
+            <EmptyState
+              message={
+                deferredSearch.trim()
+                  ? 'No properties match your search.'
+                  : 'No properties found. Import client Excel data from Data import.'
+              }
+            />
           </div>
         ) : null}
       </section>

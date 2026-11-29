@@ -111,6 +111,9 @@ def test_combined_prop_id_helpers():
     assert header["active"] == 8
     assert unique_listed_prefix_match("1008BEL", {"1008BELL", "111"}) == "1008BELL"
     assert unique_listed_prefix_match("H111", {"111", "1008BELL"}) is None
+    # Numeric prefixes must not steal longer Prop IDs (sheet 25 / Prop 16 vs listed 162)
+    assert unique_listed_prefix_match("16", {"162", "N160", "25"}) is None
+    assert unique_listed_prefix_match("5", {"535", "05"}) is None
     assert unique_listed_stem_match("707SETH", {"707", "111"}) == "707"
     assert unique_listed_stem_match("707MARC", {"707"}) == "707"
     assert unique_listed_stem_match("707EX", {"707"}) == "707"
@@ -331,12 +334,16 @@ def test_reset_import_marks_dated_transactions_verified(db, tmp_path):
 
 
 def test_sheet_25_creates_sibling_16_and_empty_shared(db, tmp_path):
-    """Tab 25 with Prop IDs 25 and 16 creates both properties + empty SHARED."""
+    """Tab 25 with Prop IDs 25 and 16 creates both properties + empty SHARED.
+
+    Listed 162 must not steal Prop ID 16 via prefix matching.
+    """
     clients = Workbook()
     ws = clients.active
     ws.title = "current clients"
     ws.append(["Property number", "Last", "First", "Hebrew", "Address", "City"])
     ws.append(["25", "Shapira", "Rafael", None, "Derech Sara 25", "Zichron"])
+    ws.append(["162", "Other", "Owner", None, "Other St 162", "Zichron"])
     clients.save(tmp_path / CLIENT_LIST_FILE)
 
     mgmt = Workbook()
@@ -344,7 +351,7 @@ def test_sheet_25_creates_sibling_16_and_empty_shared(db, tmp_path):
     sheet.title = "25"
     sheet.append(["Prop ID", "Date", "Section", "Amount", "Inflow", "Notes"])
     sheet.append(["25", date(2026, 1, 10), "Electric", 100, None, "on 25"])
-    sheet.append(["16", date(2026, 1, 11), "Water", 40, None, "on 16"])
+    sheet.append([16, date(2026, 1, 11), "Water", 40, None, "on 16"])
     sheet.append(["25", date(2026, 1, 12), "Prepaid", None, 200, "inflow 25"])
     mgmt.save(tmp_path / MANAGEMENT_FILE)
 
@@ -359,7 +366,9 @@ def test_sheet_25_creates_sibling_16_and_empty_shared(db, tmp_path):
     by_id = {prop.client_prop_id: prop for prop in db.scalars(select(Property)).all()}
     assert "25" in by_id
     assert "16" in by_id
+    assert "162" in by_id
     assert by_id["16"].owner_id == by_id["25"].owner_id
+    assert by_id["16"].owner_id != by_id["162"].owner_id
 
     owner = db.get(Owner, by_id["25"].owner_id)
     assert owner is not None
@@ -376,6 +385,7 @@ def test_sheet_25_creates_sibling_16_and_empty_shared(db, tmp_path):
     assert len(deposits) == 1 and deposits[0].property_id == by_id["25"].id
     # SHARED exists but has no transactions yet (no 16/25 combined row)
     assert not any(row.property_id == by_id[shared_id].id for row in expenses + deposits)
+    assert not any(row.property_id == by_id["162"].id for row in expenses + deposits)
 
 
 def test_silver_shared_property_from_combined_prop_ids(db, tmp_path):

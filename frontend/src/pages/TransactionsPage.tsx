@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
@@ -22,6 +22,7 @@ import {
   TransactionFilterFields,
   type TransactionEntityFilters,
 } from '../components/ui/TransactionFilterFields';
+import { TableSearchField } from '../components/ui/TableSearchField';
 import { Tooltip } from '../components/ui/Tooltip';
 import { OwnerPropertyFields } from '../components/ui/OwnerPropertyFields';
 import { ConfirmButton } from '../components/ui/ConfirmButton';
@@ -44,6 +45,7 @@ import {
   mergeAndSortTransactions,
   transactionRowClassName,
 } from '../utils/transactionView';
+import { matchesSearch } from '../utils/searchText';
 import {
   EXPENSE_SOURCES as SOURCES,
   SECTION_SUGGESTIONS,
@@ -167,6 +169,8 @@ export function TransactionsPage() {
   const [sources, setSources] = useState<string[]>([]);
   const [sourceFiles, setSourceFiles] = useState<string[]>([]);
   const [alertFilters, setAlertFilters] = useState<AlertFilterKind[]>([]);
+  const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [showForm, setShowForm] = useState(false);
   const [formOwnerId, setFormOwnerId] = useState('');
   const [showDepositForm, setShowDepositForm] = useState(false);
@@ -322,7 +326,8 @@ export function TransactionsPage() {
     !(includeDeposits && includeExpenses) &&
     sections.length <= 1 &&
     sources.length <= 1 &&
-    sourceFiles.length <= 1;
+    sourceFiles.length <= 1 &&
+    !deferredSearch.trim();
 
   // Narrow list fetches when a single Type lane is selected.
   const depositTypeFilter =
@@ -718,6 +723,26 @@ export function TransactionsPage() {
         const fileSet = new Set(sourceFiles);
         merged = merged.filter((row) => Boolean(row.source_file && fileSet.has(row.source_file)));
       }
+      if (deferredSearch.trim()) {
+        merged = merged.filter((row) =>
+          matchesSearch(deferredSearch, [
+            row.client_prop_id,
+            row.property_name,
+            row.owner_name,
+            row.section,
+            row.notes,
+            row.company,
+            row.amount,
+            row.transaction_ref,
+            row.source_file,
+            row.source,
+            row.payment_method,
+            row.card_last4,
+            row.transaction_date,
+            row.kind,
+          ]),
+        );
+      }
 
       // Card money totals: Excel Dashboard (Inflow=non-rental, Expenses=non-He/She/Owner-paid).
       // Matching = same Inflow/Expense rows + selected outside-total Type lanes.
@@ -759,9 +784,12 @@ export function TransactionsPage() {
         cardExpenseCount += apiExpenseCount;
       }
 
-      // Multi section/source/file still need client totals from the loaded set.
+      // Multi section/source/file/search still need client totals from the loaded set.
       const clientSideFiltered =
-        sections.length > 1 || sources.length > 1 || sourceFiles.length > 1;
+        sections.length > 1 ||
+        sources.length > 1 ||
+        sourceFiles.length > 1 ||
+        Boolean(deferredSearch.trim());
       if (clientSideFiltered) {
         const depItems = merged.filter(isCompanyFloatDeposit);
         const expItems = merged.filter(isCompanyFloatExpense);
@@ -853,6 +881,7 @@ export function TransactionsPage() {
       };
     }, [
       alertFilters,
+      deferredSearch,
       depositRentalSummaryQuery.data,
       depositSummaryQuery.data,
       depositsQuery.data,
@@ -928,7 +957,8 @@ export function TransactionsPage() {
       dateTo ||
       sections.length ||
       sources.length ||
-      sourceFiles.length,
+      sourceFiles.length ||
+      search.trim(),
   );
 
   function clearFilters() {
@@ -943,6 +973,7 @@ export function TransactionsPage() {
     setSections([]);
     setSources([]);
     setSourceFiles([]);
+    setSearch('');
     setPage(1);
   }
 
@@ -1637,6 +1668,14 @@ export function TransactionsPage() {
           })}
           prepend={
             <>
+              <TableSearchField
+                value={search}
+                onChange={(next) => {
+                  setSearch(next);
+                  resetPage();
+                }}
+                placeholder="Prop ID, owner, notes, amount, section…"
+              />
               <SearchableMultiSelect
                 label="Property status"
                 tip="Show transactions for active and/or inactive properties. Default is active only."

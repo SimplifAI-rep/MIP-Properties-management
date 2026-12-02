@@ -249,6 +249,28 @@ export function looksLikeTransactionList(data: Record<string, unknown>[]): boole
   return hasId && hasAmount && hasTxnShape && !isAggregate;
 }
 
+/** Negative expense amount = Excel refund/credit (reduces company-float outflow). */
+export function isExpenseRefund(row: Pick<Transaction, 'kind' | 'amount'>): boolean {
+  return row.kind === 'expense' && Number(row.amount) < 0;
+}
+
+/** Explicit +/- prefix with absolute magnitude so formatCurrency never doubles the minus. */
+export function transactionAmountParts(row: Pick<Transaction, 'kind' | 'amount'>): {
+  prefix: '+' | '−';
+  absolute: number;
+  isRefund: boolean;
+} {
+  const n = Number(row.amount);
+  const absolute = Math.abs(Number.isFinite(n) ? n : 0);
+  if (isExpenseRefund(row)) {
+    return { prefix: '+', absolute, isRefund: true };
+  }
+  if (row.kind === 'deposit') {
+    return { prefix: n < 0 ? '−' : '+', absolute, isRefund: false };
+  }
+  return { prefix: '−', absolute, isRefund: false };
+}
+
 /** Company-float inflow: deposits excluding rental income. */
 export function isCompanyFloatDeposit(row: Transaction): boolean {
   return row.kind === 'deposit' && !row.is_rental_income;

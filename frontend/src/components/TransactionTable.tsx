@@ -8,9 +8,21 @@ import { Tooltip } from './ui/Tooltip';
 import type { Transaction } from '../types';
 import {
   formatTransactionFeedback,
+  isExpenseRefund,
   isUploadReceiptRef,
+  transactionAmountParts,
   transactionRowClassName,
 } from '../utils/transactionView';
+
+function TransactionAmountText({ row }: { row: Transaction }) {
+  const parts = transactionAmountParts(row);
+  return (
+    <>
+      {parts.prefix}
+      {formatCurrency(parts.absolute, row.currency)}
+    </>
+  );
+}
 
 export function TransactionTypeBadges({
   row,
@@ -63,6 +75,14 @@ export function TransactionTypeBadges({
       {row.is_payback ? (
         <Tooltip content="Bank payback — a refund or partial return, kept as its own deposit." hideHint>
           <span className="badge-payback">Payback</span>
+        </Tooltip>
+      ) : null}
+      {isExpenseRefund(row) ? (
+        <Tooltip
+          content="Excel refund/credit (negative Amount or He/She). Shown as money added back."
+          hideHint
+        >
+          <span className="badge-refund">Refund</span>
         </Tooltip>
       ) : null}
       {row.client_prop_id === 'AWAITING' ? (
@@ -381,10 +401,7 @@ export function TransactionDisplayCells({
         {Number(row.amount) <= 0 && row.needs_review ? (
           marker
         ) : (
-          <>
-            {row.kind === 'deposit' ? '+' : '−'}
-            {formatCurrency(row.amount, row.currency)}
-          </>
+          <TransactionAmountText row={row} />
         )}
       </td>
       {showBalance ? (

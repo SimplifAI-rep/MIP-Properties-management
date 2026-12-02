@@ -1,4 +1,5 @@
 import type { Transaction } from '../types';
+import { isExpenseRefund } from './transactionView';
 
 export function transactionCsvRows(
   rows: Transaction[],
@@ -10,6 +11,7 @@ export function transactionCsvRows(
     Section: row.section,
     Notes: row.notes ?? '',
     Type: row.kind === 'deposit' ? 'Deposit' : 'Expense',
+    Refund: isExpenseRefund(row) ? 'yes' : '',
     Amount: row.kind === 'expense' ? row.amount : '',
     Inflow: row.kind === 'deposit' ? row.amount : '',
     Company: row.company ?? '',

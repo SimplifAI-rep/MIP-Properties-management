@@ -1,7 +1,10 @@
 import shutil
+import tempfile
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
@@ -17,6 +20,7 @@ from app.services.client_data_upload import (
     get_skip_report_path,
     stage_client_data_files,
 )
+from app.services.client_import import MANAGEMENT_FILE, repair_signed_management_amounts
 from app.services.import_jobs import (
     create_staged_job_dir,
     enqueue_client_data_import,
@@ -116,6 +120,56 @@ def client_data_import_job_status(job_id: str) -> ClientDataImportJobStatus:
         result=meta.get("result"),
         created_at=meta.get("created_at"),
         updated_at=meta.get("updated_at"),
+    )
+
+
+class SignedAmountRepairResponse(BaseModel):
+    repaired: int = Field(description="Number of expense/deposit rows updated")
+    message: str
+
+
+@router.post(
+    "/client-data/repair-signed-amounts",
+    response_model=SignedAmountRepairResponse,
+)
+async def repair_signed_ledger_amounts(
+    management: UploadFile = File(
+        ...,
+        description="Management expenses sheet (or New Management) .xlsx",
+    ),
+    db: Session = Depends(get_db),
+) -> SignedAmountRepairResponse:
+    """Fix abs()'d Excel refunds already in the DB without a full re-import.
+
+    Upload only the management workbook. Matches existing ``mgmt:…:r{row}``
+    import keys, flips wrong signs, and rewrites keys for future idempotency.
+    """
+    suffix = Path(management.filename or "management.xlsx").suffix.lower()
+    if suffix not in {".xlsx", ".xls"}:
+        raise HTTPException(status_code=400, detail="Upload an Excel .xlsx/.xls file")
+    with tempfile.TemporaryDirectory(prefix="simplifai-sign-repair-") as tmp:
+        tmp_dir = Path(tmp)
+        dest = tmp_dir / MANAGEMENT_FILE
+        content = await management.read()
+        dest.write_bytes(content)
+        try:
+            repaired = repair_signed_management_amounts(
+                db,
+                data_dir=tmp_dir,
+                management_path=dest,
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Could not repair signed amounts: {exc}",
+            ) from exc
+    return SignedAmountRepairResponse(
+        repaired=repaired,
+        message=(
+            f"Updated {repaired} ledger amount sign(s)."
+            if repaired
+            else "No amount signs needed repair."
+        ),
     )
 
 

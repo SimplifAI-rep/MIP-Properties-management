@@ -219,6 +219,99 @@ def test_parse_amount_preserves_refund_sign():
     assert _parse_amount(-108, signed=True) == Decimal("-108.00")
     assert _parse_amount(" -108.5 ", signed=True) == Decimal("-108.50")
     assert _parse_amount(-50) == Decimal("50.00")
+    assert _parse_amount(-736, signed=True) == Decimal("-736.00")
+
+
+def test_negative_he_she_paid_imports_with_sign(db, tmp_path):
+    clients = Workbook()
+    ws = clients.active
+    ws.title = "current clients"
+    ws.append(["Property number", "Last", "First", "Hebrew", "Address", "City"])
+    ws.append(["619", "Silver", "Stu", None, "Shirat Hayam 619", "Zichron"])
+    clients.save(tmp_path / CLIENT_LIST_FILE)
+
+    mgmt = Workbook()
+    sheet = mgmt.active
+    sheet.title = "619"
+    sheet.append(
+        ["Prop ID", "Date", "Section", "Amount", "Inflow", "He/She paid", "Notes"]
+    )
+    sheet.append(
+        ["619", date(2017, 3, 14), "Refund", None, None, -736, "he/she refund"]
+    )
+    sheet.append(
+        ["619", date(2017, 4, 1), "Cleaning", None, None, 100, "he/she paid"]
+    )
+    mgmt.save(tmp_path / MANAGEMENT_FILE)
+
+    stats = import_client_data(
+        db,
+        data_dir=tmp_path,
+        include_bank=False,
+        include_credit_cards=False,
+    )
+    assert not stats.errors
+
+    prop = db.scalars(select(Property).where(Property.client_prop_id == "619")).one()
+    residents = list(
+        db.scalars(
+            select(Expense).where(
+                Expense.property_id == prop.id,
+                Expense.paid_by_resident.is_(True),
+            )
+        ).all()
+    )
+    amounts = sorted(row.amount for row in residents)
+    assert amounts == [Decimal("-736.00"), Decimal("100.00")]
+
+
+def test_repair_signed_management_amounts_flips_existing_he_she(db, tmp_path):
+    from app.services.client_import import repair_signed_management_amounts
+
+    clients = Workbook()
+    ws = clients.active
+    ws.title = "current clients"
+    ws.append(["Property number", "Last", "First", "Hebrew", "Address", "City"])
+    ws.append(["619", "Silver", "Stu", None, "Shirat Hayam 619", "Zichron"])
+    clients.save(tmp_path / CLIENT_LIST_FILE)
+
+    mgmt = Workbook()
+    sheet = mgmt.active
+    sheet.title = "619"
+    # Import with unsigned first by writing positive, then repair against negative Excel.
+    sheet.append(
+        ["Prop ID", "Date", "Section", "Amount", "Inflow", "He/She paid", "Notes"]
+    )
+    sheet.append(["619", date(2017, 3, 14), "Refund", None, None, 736, "was abs"])
+    mgmt.save(tmp_path / MANAGEMENT_FILE)
+
+    stats = import_client_data(
+        db,
+        data_dir=tmp_path,
+        include_bank=False,
+        include_credit_cards=False,
+    )
+    assert not stats.errors
+    prop = db.scalars(select(Property).where(Property.client_prop_id == "619")).one()
+    row = db.scalars(
+        select(Expense).where(
+            Expense.property_id == prop.id,
+            Expense.paid_by_resident.is_(True),
+        )
+    ).one()
+    assert row.amount == Decimal("736.00")
+    old_key = row.import_key
+
+    # Flip Excel cell to the true negative refund and repair in place.
+    sheet["F2"] = -736
+    mgmt.save(tmp_path / MANAGEMENT_FILE)
+
+    repaired = repair_signed_management_amounts(db, data_dir=tmp_path)
+    assert repaired >= 1
+    db.refresh(row)
+    assert row.amount == Decimal("-736.00")
+    assert row.import_key != old_key
+    assert ":-736.00:" in (row.import_key or "")
 
 
 def test_negative_amount_refund_imports_with_sign(db, tmp_path):

@@ -389,6 +389,7 @@ class ImportStats:
     skipped_rows_omitted: int = 0
     skip_reason_counts: dict[str, int] = field(default_factory=dict)
     incomplete_reason_counts: dict[str, int] = field(default_factory=dict)
+    signed_amounts_repaired: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -408,6 +409,7 @@ class ImportStats:
             "properties_inactive": self.properties_inactive,
             "properties_active_ids": list(self.properties_active_ids),
             "properties_inactive_ids": list(self.properties_inactive_ids),
+            "signed_amounts_repaired": self.signed_amounts_repaired,
             "skipped_row_count": len(self.skipped_rows) + self.skipped_rows_omitted,
             "skip_reason_counts": dict(self.skip_reason_counts),
             "incomplete_reason_counts": dict(self.incomplete_reason_counts),
@@ -543,8 +545,10 @@ def _parse_date(value: Any) -> date | None:
 def _parse_amount(value: Any, *, signed: bool = False) -> Decimal | None:
     """Parse a ledger money cell.
 
-    By default magnitudes are absolute (Inflow / He-She / bank columns).
-    Pass signed=True for the Amount column so Excel refunds like -108 stay negative.
+    Pass ``signed=True`` for management-ledger money columns (Amount, He/She,
+    Inflow, Nearly CC, etc.) so Excel refunds/credits like -108 stay negative.
+    Unsigned (default) still applies ``abs`` for bank/CC paths that store
+    magnitudes only.
     """
     if value is None:
         return None
@@ -1606,11 +1610,136 @@ class ClientDataImportService:
             wb.close()
             gc.collect()
 
+    def _repair_signed_management_amounts(self, path: Path) -> int:
+        """Fix existing mgmt rows whose amounts were imported with abs().
+
+        Matches ``mgmt:{sheet}:{kind}:…:r{row}`` import keys, updates ``amount``
+        to the signed Excel value, and rewrites ``import_key`` so later imports
+        stay idempotent. Returns the number of rows changed.
+        """
+        wb = self._open_workbook(path)
+        repaired = 0
+        try:
+            expenses_by_row_suffix: dict[str, list[Expense]] = {}
+            deposits_by_row_suffix: dict[str, list[Deposit]] = {}
+            for expense in self.db.scalars(
+                select(Expense).where(Expense.import_key.is_not(None))
+            ).all():
+                key = expense.import_key or ""
+                if not key.startswith("mgmt:"):
+                    continue
+                m = re.search(r":r(\d+)$", key)
+                if not m:
+                    continue
+                sheet_kind = ":".join(key.split(":")[:3])  # mgmt:slug:kind
+                bucket = f"{sheet_kind}:r{m.group(1)}"
+                expenses_by_row_suffix.setdefault(bucket, []).append(expense)
+            for deposit in self.db.scalars(
+                select(Deposit).where(Deposit.import_key.is_not(None))
+            ).all():
+                key = deposit.import_key or ""
+                if not key.startswith("mgmt:"):
+                    continue
+                m = re.search(r":r(\d+)$", key)
+                if not m:
+                    continue
+                sheet_kind = ":".join(key.split(":")[:3])
+                bucket = f"{sheet_kind}:r{m.group(1)}"
+                deposits_by_row_suffix.setdefault(bucket, []).append(deposit)
+
+            kind_columns: list[tuple[str, str, str]] = [
+                # (import kind, header key, expense|deposit)
+                ("expense", "amount", "expense"),
+                ("mip", "mip", "expense"),
+                ("nearlycc", "nearly_cc", "expense"),
+                ("cash", "cash", "expense"),
+                ("other", "other", "expense"),
+                ("resident", "he_she_paid", "expense"),
+                ("owner", "owner_paid", "expense"),
+                ("inflow", "inflow", "deposit"),
+                ("rental", "rental_income", "deposit"),
+            ]
+
+            for sheet_name in wb.sheetnames:
+                lower = sheet_name.strip().lower()
+                if lower in META_SHEETS and lower != "buffer":
+                    continue
+                slug = re.sub(r"[^A-Za-z0-9]+", "", sheet_name).lower() or "sheet"
+                ws = wb[sheet_name]
+                header: dict[str, int] | None = None
+                for row_number, row in enumerate(ws.iter_rows(values_only=True), 1):
+                    values = list(row)
+                    if header is None:
+                        mapped = self._detect_ledger_header(values)
+                        if mapped:
+                            header = mapped
+                        continue
+                    if not any(v is not None and str(v).strip() for v in values):
+                        continue
+
+                    def col(name: str) -> Any:
+                        assert header is not None
+                        idx = header.get(name)
+                        if idx is None or idx >= len(values):
+                            return None
+                        return values[idx]
+
+                    for kind, col_name, stream in kind_columns:
+                        signed = _parse_amount(col(col_name), signed=True)
+                        if signed is None:
+                            continue
+                        bucket = f"mgmt:{slug}:{kind}:r{row_number}"
+                        if stream == "expense":
+                            candidates = expenses_by_row_suffix.get(bucket, [])
+                        else:
+                            candidates = deposits_by_row_suffix.get(bucket, [])
+                        for row_obj in candidates:
+                            old_amount = Decimal(str(row_obj.amount)).quantize(
+                                Decimal("0.01")
+                            )
+                            if abs(old_amount) != abs(signed):
+                                continue
+                            old_key = row_obj.import_key or ""
+                            parts = old_key.split(":")
+                            new_key = old_key
+                            if len(parts) >= 5 and parts[0] == "mgmt":
+                                parts[4] = str(signed)
+                                new_key = ":".join(parts)
+                            changed = False
+                            if old_amount != signed:
+                                row_obj.amount = signed
+                                changed = True
+                            if new_key != old_key:
+                                if stream == "expense":
+                                    self.existing_expense_keys.discard(old_key)
+                                    self.existing_expense_keys.add(new_key)
+                                else:
+                                    self.existing_deposit_keys.discard(old_key)
+                                    self.existing_deposit_keys.add(new_key)
+                                row_obj.import_key = new_key
+                                changed = True
+                            if changed:
+                                repaired += 1
+        finally:
+            wb.close()
+            gc.collect()
+        return repaired
+
     def _import_management_workbook(self) -> None:
         path = self.data_dir / MANAGEMENT_FILE
         if not path.exists():
             self.stats.errors.append(f"Missing management workbook: {path}")
             return
+
+        # Fix abs()'d refunds already in the DB before importing new rows.
+        self._report("Repairing signed management amounts…")
+        repaired = self._repair_signed_management_amounts(path)
+        self.stats.signed_amounts_repaired = repaired
+        if repaired and len(self.stats.warnings) < MAX_WARNING_MESSAGES:
+            self.stats.warnings.append(
+                f"Repaired {repaired} management ledger amount sign(s) from Excel"
+            )
+        self._checkpoint()
 
         wb = self._open_workbook(path)
         try:
@@ -1756,16 +1885,17 @@ class ClientDataImportService:
                 continue
 
             tx_date = _parse_date(col("date"))
-            # Amount keeps Excel sign so refunds (negative Amount) reduce company float.
+            # Keep Excel signs so refunds/credits (negative cells) are not flipped to
+            # expenses/deposits of the opposite magnitude.
             amount = _parse_amount(col("amount"), signed=True)
-            inflow = _parse_amount(col("inflow"))
-            resident_paid_amount = _parse_amount(col("he_she_paid"))
-            owner_paid_amount = _parse_amount(col("owner_paid"))
-            mip_paid_amount = _parse_amount(col("mip"))
-            nearly_cc_amount = _parse_amount(col("nearly_cc"))
-            cash_amount = _parse_amount(col("cash"))
-            other_amount = _parse_amount(col("other"))
-            rental_income_amount = _parse_amount(col("rental_income"))
+            inflow = _parse_amount(col("inflow"), signed=True)
+            resident_paid_amount = _parse_amount(col("he_she_paid"), signed=True)
+            owner_paid_amount = _parse_amount(col("owner_paid"), signed=True)
+            mip_paid_amount = _parse_amount(col("mip"), signed=True)
+            nearly_cc_amount = _parse_amount(col("nearly_cc"), signed=True)
+            cash_amount = _parse_amount(col("cash"), signed=True)
+            other_amount = _parse_amount(col("other"), signed=True)
+            rental_income_amount = _parse_amount(col("rental_income"), signed=True)
             section = _optional_str(col("section")) or _optional_str(col("type")) or "other"
             notes = _optional_str(col("notes"))
             vendor = _optional_str(col("company"))
@@ -2478,6 +2608,27 @@ class ClientDataImportService:
                 gc.collect()
 
         self.db.flush()
+
+
+def repair_signed_management_amounts(
+    db: Session,
+    data_dir: Path | None = None,
+    *,
+    management_path: Path | None = None,
+) -> int:
+    """Retroactively fix abs()'d management refunds without a full re-import.
+
+    Reads the management workbook (or ``management_path``) and updates existing
+    expense/deposit rows matched by ``mgmt:…:r{row}`` import keys.
+    """
+    service = ClientDataImportService(db, data_dir=data_dir)
+    service._load_existing_keys()
+    path = management_path or (service.data_dir / MANAGEMENT_FILE)
+    if not path.exists():
+        raise FileNotFoundError(f"Management workbook not found: {path}")
+    repaired = service._repair_signed_management_amounts(path)
+    db.commit()
+    return repaired
 
 
 def import_client_data(

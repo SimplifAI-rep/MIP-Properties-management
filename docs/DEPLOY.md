@@ -56,6 +56,64 @@ If you use **Blueprint** (`render.yaml` at repo root): it already sets `plan: st
 - Do **not** run `scripts/import_client_data.py`, seed scripts, or other local CLI rebuild tools on Render. Those tools are local-only and refuse `/var/data`. Use Data Import in the web UI.
 - Smoke test: Manual Deploy on Render → Dashboard / Transactions data still present.
 
+### C. Backups (do this in a quiet window)
+
+Live data lives on the Render disk, not in git. ClientData files in the repo are not a backup of production.
+
+**What to keep**
+
+- Database: `/var/data/simplifai.db`
+- Uploaded files: `/var/data/storage`
+
+**Render disk snapshots**
+
+Render takes an automatic disk snapshot about once a day and keeps snapshots for 7 days. That is a last-resort whole-disk copy. Do **not** restore a snapshot to recover the SQLite database. Render warns that restoring a custom database disk can bring SQLite back in a corrupted state. Also, a snapshot restore replaces the whole disk, including later uploads.
+
+**Make a SQLite backup**
+
+Do this when the client is not using the app. Do not migrate or replace the live database while they are working.
+
+1. Open the `simplifai-api` **Shell** in the Render dashboard.
+2. Create a consistent SQLite copy (this is safer than copying the live `.db` file while the app is writing):
+
+```bash
+python - <<'PY'
+import sqlite3
+src = sqlite3.connect("/var/data/simplifai.db")
+dst = sqlite3.connect("/tmp/simplifai-backup.db")
+src.backup(dst)
+dst.close()
+src.close()
+print("wrote /tmp/simplifai-backup.db")
+PY
+```
+
+3. Pack uploaded files:
+
+```bash
+tar -czf /tmp/storage-backup.tgz -C /var/data storage
+```
+
+4. Download both files off Render. From the same Shell, Magic-Wormhole is already available on Render native runtimes:
+
+```bash
+wormhole send /tmp/simplifai-backup.db
+wormhole send /tmp/storage-backup.tgz
+```
+
+On your computer, install Magic-Wormhole if needed, then run `wormhole receive` and enter the code. Keep the downloaded files somewhere private. They contain client financial data.
+
+5. After a backup, open the local copy only on a spare machine or local test folder. Do not point the live service at a backup file unless you are restoring on purpose.
+
+**Restore**
+
+1. Stop client use. Prefer a quiet window.
+2. Put the backed-up `simplifai.db` at `/var/data/simplifai.db` and the unpacked `storage/` folder at `/var/data/storage`.
+3. Restart the Render service.
+4. Check health, then Dashboard / Transactions.
+
+Do this backup before a reset import, a disk change, or any later production deploy that could affect `/var/data`.
+
 ## 2. Frontend — Vercel
 
 1. Go to [vercel.com](https://vercel.com) → **Add New Project**

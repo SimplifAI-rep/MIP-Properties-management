@@ -169,4 +169,4 @@ Copy `.env.example` to `.env` at the project root.
 - **Secrets:** real passwords and API keys stay in `.env` or the host dashboard. Example files use placeholders only.
 - **Client files:** keep Excel/PDF imports in `data/ClientData/` on disk. That folder is local and is not committed.
 
-See [docs/DEPLOY.md](docs/DEPLOY.md) for production deploy notes (Vercel frontend + Render backend with **persistent SQLite disk**).
+See [docs/DEPLOY.md](docs/DEPLOY.md) for production deploy notes (Vercel frontend + Render backend with **persistent SQLite disk**) and Render disk backup steps. Live data is on the Render disk, not in git.

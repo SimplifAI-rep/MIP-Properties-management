@@ -16,7 +16,9 @@ sys.path.insert(0, str(ROOT / "backend"))
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import func, select  # noqa: E402
 
+from app.core.config import get_settings  # noqa: E402
 from app.core.database import SessionLocal, init_db  # noqa: E402
+from app.core.local_db_guard import require_local_sqlite  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.deposit import Deposit  # noqa: E402
 from app.models.expense import Expense  # noqa: E402
@@ -184,6 +186,8 @@ def resolve_cc(client: TestClient, session: dict) -> dict:
 
 
 def main() -> int:
+    db_path = require_local_sqlite(get_settings().database_url, action="run verification smoke")
+    print(f"Using local database: {db_path}")
     print("=== Excel vs DB ===")
     fixed = fix_cc_card_last4()
     print(f"fixed card_last4/payment_method fields: {fixed}")

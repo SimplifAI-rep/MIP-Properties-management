@@ -152,8 +152,9 @@ npm run build
 # Inspect database contents (from project root)
 backend\.venv\Scripts\python.exe scripts\inspect_database.py
 
-# CLI ClientData import (UI import is preferred)
-backend\.venv\Scripts\python.exe scripts\import_client_data.py --reset
+# CLI ClientData import (UI import is preferred). Local SQLite only.
+# --reset asks you to type yes, or pass --yes, before wiping the working database.
+backend\.venv\Scripts\python.exe scripts\import_client_data.py --reset --yes
 ```
 
 ## Environment

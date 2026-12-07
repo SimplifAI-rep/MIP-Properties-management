@@ -50,6 +50,7 @@ If you use **Blueprint** (`render.yaml` at repo root): it already sets `plan: st
 - Only files under `/var/data` persist. Do **not** leave `DATABASE_URL` / `STORAGE_DIR` on the default project paths.
 - A service with a disk is **single-instance**; zero-downtime rolling deploys are disabled (brief downtime on each deploy is expected).
 - After attaching a new disk, **re-import** ClientData — previous ephemeral DB is not copied automatically.
+- Do **not** run `scripts/import_client_data.py`, seed scripts, or other local CLI rebuild tools on Render. Those tools are local-only and refuse `/var/data`. Use Data Import in the web UI.
 - Smoke test: Manual Deploy on Render → Dashboard / Transactions data still present.
 
 ## 2. Frontend — Vercel

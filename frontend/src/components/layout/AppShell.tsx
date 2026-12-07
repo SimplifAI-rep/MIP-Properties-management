@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { AdminLoginModal } from '../AdminLoginModal';
@@ -8,6 +8,7 @@ import { FeedbackProvider, useFeedback } from '../../context/FeedbackContext';
 import { useTheme } from '../../context/ThemeContext';
 import { Tooltip } from '../ui/Tooltip';
 import { prefetchTransactionsData } from '../../utils/prefetchTransactions';
+import { ErrorBoundary } from '../ErrorBoundary';
 
 const navItems = [
   { to: '/', label: 'Dashboard', end: true },
@@ -26,6 +27,7 @@ const navItems = [
 ];
 
 function AppShellInner() {
+  const location = useLocation();
   const { theme, toggleTheme } = useTheme();
   const { openFeedback } = useFeedback();
   const { isAdmin } = useAuth();
@@ -112,7 +114,9 @@ function AppShellInner() {
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-4 py-4 sm:px-6 lg:overflow-y-auto lg:px-8 lg:py-4">
-        <Outlet />
+        <ErrorBoundary resetKey={location.pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
       <AdminLoginModal open={adminOpen} onClose={() => setAdminOpen(false)} />
     </div>

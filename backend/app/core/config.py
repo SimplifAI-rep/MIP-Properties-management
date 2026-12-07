@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     admin_password: str = ""
     admin_token_hours: float = 12.0
 
+    # FastAPI /docs. Default on so current local and live behavior stays the same.
+    # Set ENABLE_API_DOCS=false later in production when you choose to hide the map.
+    enable_api_docs: bool = True
+
 
 @lru_cache
 def get_settings() -> Settings:

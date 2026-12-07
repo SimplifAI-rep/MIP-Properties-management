@@ -165,5 +165,7 @@ Copy `.env.example` to `.env` at the project root.
 - **Admin:** `ADMIN_PASSWORD` (required to sign in as admin and to reset the database)
 - **AI:** optional `LLM_API_KEY`
 - **Feedback email:** SMTP settings in `.env`
+- **Secrets:** real passwords and API keys stay in `.env` or the host dashboard. Example files use placeholders only.
+- **Client files:** keep Excel/PDF imports in `data/ClientData/` on disk. That folder is local and is not committed.
 
 See [docs/DEPLOY.md](docs/DEPLOY.md) for production deploy notes (Vercel frontend + Render backend with **persistent SQLite disk**).

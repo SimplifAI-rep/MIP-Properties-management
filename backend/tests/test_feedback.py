@@ -10,9 +10,13 @@ from app.services.feedback_email import FeedbackEmailError
 
 @pytest.fixture(autouse=True)
 def clear_settings_cache():
+    from app.core.rate_limit import clear_rate_limit
+
     get_settings.cache_clear()
+    clear_rate_limit("feedback")
     yield
     get_settings.cache_clear()
+    clear_rate_limit("feedback")
 
 
 @pytest.fixture
@@ -46,6 +50,23 @@ def test_submit_feedback_sends_email(client, monkeypatch):
     assert kwargs["message"] == "Please add CSV export for owners"
     assert kwargs["name"] == "Alex"
     assert kwargs["reply_email"] == "alex@client.com"
+
+
+def test_submit_feedback_rate_limit(client, monkeypatch):
+    from app.api.v1.feedback import FEEDBACK_MAX_HITS
+
+    monkeypatch.setenv("FEEDBACK_TO_EMAIL", "owner@example.com")
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("SMTP_USERNAME", "sender@example.com")
+    monkeypatch.setenv("SMTP_PASSWORD", "secret")
+    get_settings.cache_clear()
+
+    with patch("app.api.v1.feedback.send_feedback_email"):
+        for _ in range(FEEDBACK_MAX_HITS):
+            ok = client.post("/api/v1/feedback", json={"message": "Please add a note"})
+            assert ok.status_code == 200
+        blocked = client.post("/api/v1/feedback", json={"message": "Please add a note"})
+    assert blocked.status_code == 429
 
 
 def test_submit_feedback_requires_message(client):

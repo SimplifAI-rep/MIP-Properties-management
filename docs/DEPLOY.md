@@ -26,6 +26,7 @@ Do this **before** pointing env vars at `/var/data` if the service is still on F
 | `LLM_API_KEY` | (optional) your OpenAI key |
 | `ADMIN_PASSWORD` | (required for admin login / DB reset) a strong password |
 | `ENABLE_API_DOCS` | leave unset (docs stay on, same as today). Set `false` later if you want `/docs` hidden |
+| `DEBUG_ERRORS` | leave unset (current error text stays). Set `false` later to hide unexpected internals |
 
 5. Save → wait for redeploy → open `https://YOUR-SERVICE.onrender.com/api/v1/health` → `{"status":"ok"}`
 6. In the Vercel app: **Data Import** with ClientData Excel files (use admin login if you reset). The disk DB starts empty after first attach.

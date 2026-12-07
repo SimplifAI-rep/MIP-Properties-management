@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     # Set ENABLE_API_DOCS=false later in production when you choose to hide the map.
     enable_api_docs: bool = True
 
+    # Unexpected error text in API responses. Default on so current messages stay.
+    # Set DEBUG_ERRORS=false later in production to hide internals.
+    debug_errors: bool = True
+
 
 @lru_cache
 def get_settings() -> Settings:

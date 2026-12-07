@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.core.admin_auth import require_admin
+from app.core.errors import client_error_detail
 from app.schemas import (
     ClientDataImportJobAccepted,
     ClientDataImportJobStatus,
@@ -94,7 +95,10 @@ async def import_client_data_files(
         raise
     except RuntimeError as exc:
         shutil.rmtree(files_dir.parent, ignore_errors=True)
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=409,
+            detail=client_error_detail(exc, "Import is already running."),
+        ) from exc
     except Exception:
         shutil.rmtree(files_dir.parent, ignore_errors=True)
         raise

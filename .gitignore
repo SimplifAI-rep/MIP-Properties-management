@@ -25,3 +25,4 @@ manual tests/
 scripts/generate_manual_test_suite.py
 .vercel
 data/ClientData/ClientData.rar
+*.~lock.*

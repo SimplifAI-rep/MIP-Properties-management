@@ -71,6 +71,24 @@ def test_admin_login_and_session(client, monkeypatch):
     get_settings.cache_clear()
 
 
+def test_admin_login_rate_limit(client, monkeypatch):
+    from app.core import admin_auth
+
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-secret")
+    get_settings.cache_clear()
+    admin_auth._login_attempts.clear()
+
+    for _ in range(admin_auth.LOGIN_MAX_ATTEMPTS):
+        denied = client.post("/api/v1/auth/admin/login", json={"password": "wrong"})
+        assert denied.status_code == 401
+
+    blocked = client.post("/api/v1/auth/admin/login", json={"password": "wrong"})
+    assert blocked.status_code == 429
+
+    admin_auth._login_attempts.clear()
+    get_settings.cache_clear()
+
+
 def test_reset_requires_admin(client, monkeypatch):
     from app.services.client_import import CLIENT_DATA_DIR, CLIENT_LIST_FILE, MANAGEMENT_FILE
 

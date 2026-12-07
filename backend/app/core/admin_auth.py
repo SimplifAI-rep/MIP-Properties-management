@@ -5,13 +5,17 @@ from __future__ import annotations
 import hashlib
 import hmac
 import time
+from collections import defaultdict
 from typing import Optional
 
-from fastapi import Header, HTTPException
+from fastapi import Header, HTTPException, Request
 
 from app.core.config import get_settings
 
 TOKEN_PREFIX = "sa1"
+LOGIN_MAX_ATTEMPTS = 10
+LOGIN_WINDOW_SECONDS = 15 * 60
+_login_attempts: dict[str, list[float]] = defaultdict(list)
 
 
 def _secret() -> str:
@@ -72,6 +76,31 @@ def verify_admin_password(password: str) -> bool:
     if not configured.strip():
         return False
     return hmac.compare_digest(configured, password)
+
+
+def _client_key(request: Request | None) -> str:
+    if request is None or request.client is None:
+        return "unknown"
+    return request.client.host or "unknown"
+
+
+def check_admin_login_rate_limit(request: Request | None) -> None:
+    """Block brute-force admin login attempts from the same address."""
+    key = _client_key(request)
+    now = time.time()
+    recent = [stamp for stamp in _login_attempts[key] if now - stamp < LOGIN_WINDOW_SECONDS]
+    if len(recent) >= LOGIN_MAX_ATTEMPTS:
+        _login_attempts[key] = recent
+        raise HTTPException(
+            status_code=429,
+            detail="Too many login attempts. Try again later.",
+        )
+    recent.append(now)
+    _login_attempts[key] = recent
+
+
+def clear_admin_login_rate_limit(request: Request | None) -> None:
+    _login_attempts.pop(_client_key(request), None)
 
 
 def require_admin(

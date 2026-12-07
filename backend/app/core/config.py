@@ -42,6 +42,17 @@ class Settings(BaseSettings):
     # Admin login (optional). When set, database reset requires this password.
     admin_password: str = ""
     admin_token_hours: float = 12.0
+    # Optional separate HMAC secret for admin tokens. Empty keeps today's signing
+    # (derived from ADMIN_PASSWORD) so current logins stay valid until you set this.
+    admin_token_secret: str = ""
+
+    # FastAPI /docs. Default on so current local and live behavior stays the same.
+    # Set ENABLE_API_DOCS=false later in production when you choose to hide the map.
+    enable_api_docs: bool = True
+
+    # Unexpected error text in API responses. Default on so current messages stay.
+    # Set DEBUG_ERRORS=false later in production to hide internals.
+    debug_errors: bool = True
 
 
 @lru_cache

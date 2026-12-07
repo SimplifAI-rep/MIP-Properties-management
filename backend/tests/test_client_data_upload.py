@@ -8,6 +8,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.api.deps import get_db
+from app.core.admin_auth import create_admin_token
+from app.core.config import get_settings
 from app.core.database import Base
 from app.main import app
 from app.models.owner import Owner
@@ -54,11 +56,18 @@ def client(db):
     app.dependency_overrides.clear()
 
 
-def _wait_for_job(client, job_id: str, timeout_s: float = 120.0) -> dict:
+def _admin_headers(monkeypatch) -> dict[str, str]:
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-secret")
+    get_settings.cache_clear()
+    token, _ = create_admin_token()
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _wait_for_job(client, job_id: str, headers: dict[str, str], timeout_s: float = 120.0) -> dict:
     deadline = time.time() + timeout_s
     last = None
     while time.time() < deadline:
-        response = client.get(f"/api/v1/imports/client-data/jobs/{job_id}")
+        response = client.get(f"/api/v1/imports/client-data/jobs/{job_id}", headers=headers)
         assert response.status_code == 200, response.text
         last = response.json()
         if last["status"] in {"succeeded", "failed"}:
@@ -67,9 +76,14 @@ def _wait_for_job(client, job_id: str, timeout_s: float = 120.0) -> dict:
     raise AssertionError(f"Import job {job_id} did not finish: {last}")
 
 
-def test_client_data_status(client):
-    response = client.get("/api/v1/imports/client-data/status")
+def test_client_data_status_requires_admin(client, monkeypatch):
+    denied = client.get("/api/v1/imports/client-data/status")
+    assert denied.status_code == 401
+
+    headers = _admin_headers(monkeypatch)
+    response = client.get("/api/v1/imports/client-data/status", headers=headers)
     assert response.status_code == 200
+    get_settings.cache_clear()
     body = response.json()
     assert body["database_counts"]["owners"] == 0
     assert any("client_list" in item for item in body["expected_files"])
@@ -108,18 +122,31 @@ def test_client_data_import_requires_confirm_reset(client, monkeypatch):
     get_settings.cache_clear()
 
 
-def test_client_data_import_requires_files(client):
+def test_client_data_import_requires_admin(client):
     response = client.post(
         "/api/v1/imports/client-data",
         data={"reset": "false", "confirm_reset": "false"},
         files={},
     )
+    assert response.status_code == 401
+
+
+def test_client_data_import_requires_files(client, monkeypatch):
+    headers = _admin_headers(monkeypatch)
+    response = client.post(
+        "/api/v1/imports/client-data",
+        data={"reset": "false", "confirm_reset": "false"},
+        files={},
+        headers=headers,
+    )
     assert response.status_code == 422
+    get_settings.cache_clear()
 
 
 @pytest.mark.skipif(not HAS_CLIENT_DATA, reason="ClientData Excel files not present")
-def test_client_data_import_loads_owners(client, db):
-    response = client.post(
+def test_client_data_import_loads_owners(client, db, monkeypatch):
+    headers = _admin_headers(monkeypatch)
+    denied = client.post(
         "/api/v1/imports/client-data",
         data={"reset": "false", "confirm_reset": "false"},
         files={
@@ -135,12 +162,31 @@ def test_client_data_import_loads_owners(client, db):
             ),
         },
     )
+    assert denied.status_code == 401
+
+    response = client.post(
+        "/api/v1/imports/client-data",
+        data={"reset": "false", "confirm_reset": "false"},
+        files={
+            "client_list": (
+                CLIENT_LIST_FILE,
+                CLIENT_LIST_PATH.read_bytes(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+            "management": (
+                MANAGEMENT_FILE,
+                MANAGEMENT_PATH.read_bytes(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+        },
+        headers=headers,
+    )
     assert response.status_code == 202, response.text
     accepted = response.json()
     assert accepted["job_id"]
     assert accepted["status"] in {"queued", "running"}
 
-    job = _wait_for_job(client, accepted["job_id"])
+    job = _wait_for_job(client, accepted["job_id"], headers)
     assert job["status"] == "succeeded", job
     body = job["result"]
     assert body is not None
@@ -151,7 +197,11 @@ def test_client_data_import_loads_owners(client, db):
     assert body["skipped_row_count"] >= 0
     assert (db.scalar(select(func.count()).select_from(Owner)) or 0) > 0
 
-    report = client.get(f"/api/v1/imports/client-data/reports/{body['skip_report_id']}")
+    report = client.get(
+        f"/api/v1/imports/client-data/reports/{body['skip_report_id']}",
+        headers=headers,
+    )
     assert report.status_code == 200
+    get_settings.cache_clear()
     assert "spreadsheetml" in report.headers.get("content-type", "")
     assert len(report.content) > 1000

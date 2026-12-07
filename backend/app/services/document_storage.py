@@ -4,6 +4,8 @@ import mimetypes
 import uuid
 from pathlib import Path
 
+from fastapi import HTTPException
+
 from app.core.config import PROJECT_ROOT, get_settings
 
 ALLOWED_EXTENSIONS = {
@@ -37,6 +39,39 @@ def get_storage_root() -> Path:
     return root
 
 
+def _looks_like_csv(content: bytes) -> bool:
+    if b"\x00" in content[:4096]:
+        return False
+    sample = content[:4096]
+    try:
+        sample.decode("utf-8")
+        return True
+    except UnicodeDecodeError:
+        try:
+            sample.decode("latin-1")
+            return True
+        except UnicodeDecodeError:
+            return False
+
+
+def _content_matches_suffix(suffix: str, content: bytes) -> bool:
+    if suffix == ".pdf":
+        return content.startswith(b"%PDF")
+    if suffix == ".png":
+        return content.startswith(b"\x89PNG\r\n\x1a\n")
+    if suffix in {".jpg", ".jpeg"}:
+        return content.startswith(b"\xff\xd8\xff")
+    if suffix == ".webp":
+        return len(content) >= 12 and content.startswith(b"RIFF") and content[8:12] == b"WEBP"
+    if suffix == ".xlsx":
+        return content.startswith(b"PK\x03\x04")
+    if suffix == ".xls":
+        return content.startswith(b"\xd0\xcf\x11\xe0")
+    if suffix == ".csv":
+        return _looks_like_csv(content)
+    return False
+
+
 def validate_upload(filename: str, content: bytes, mime_type: str | None) -> str:
     settings = get_settings()
     if len(content) > settings.upload_max_bytes:
@@ -50,11 +85,28 @@ def validate_upload(filename: str, content: bytes, mime_type: str | None) -> str
             f"Unsupported file type '{suffix}'. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}"
         )
 
-    resolved_mime = mime_type or mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    guessed = mimetypes.guess_type(filename)[0]
+    resolved_mime = mime_type or guessed or "application/octet-stream"
+    if resolved_mime in {"application/octet-stream", "binary/octet-stream"} and guessed:
+        resolved_mime = guessed
     if resolved_mime not in ALLOWED_MIME_TYPES:
         raise ValueError(f"Unsupported MIME type: {resolved_mime}")
+    if not _content_matches_suffix(suffix, content):
+        raise ValueError("File contents do not match the file type.")
 
     return resolved_mime
+
+
+def resolve_stored_file(stored_path: str) -> Path:
+    """Return a stored file path only when it stays inside the storage root."""
+    root = get_storage_root().resolve()
+    relative = Path(stored_path)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise HTTPException(status_code=400, detail="Invalid stored file path")
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root):
+        raise HTTPException(status_code=400, detail="Invalid stored file path")
+    return path
 
 
 def save_upload_file(
@@ -76,6 +128,8 @@ def save_upload_file(
 
     safe_name = Path(filename).name
     stored_name = f"{uuid.uuid4().hex}_{safe_name}"
-    path = folder / stored_name
+    path = (folder / stored_name).resolve()
+    if not path.is_relative_to(root.resolve()):
+        raise ValueError("Invalid stored file path")
     path.write_bytes(content)
-    return str(path.relative_to(root)).replace("\\", "/")
+    return str(path.relative_to(root.resolve())).replace("\\", "/")

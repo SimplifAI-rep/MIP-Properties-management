@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.core.admin_auth import (
     admin_password_configured,
+    check_admin_login_rate_limit,
+    clear_admin_login_rate_limit,
     create_admin_token,
     require_admin,
     verify_admin_password,
@@ -35,8 +37,9 @@ def _bearer_token(authorization: str | None) -> str | None:
 
 
 @router.post("/admin/login", response_model=AdminLoginResponse)
-def admin_login(payload: AdminLoginRequest) -> AdminLoginResponse:
+def admin_login(payload: AdminLoginRequest, request: Request) -> AdminLoginResponse:
     """Exchange the admin password for a session token."""
+    check_admin_login_rate_limit(request)
     if not admin_password_configured():
         raise HTTPException(
             status_code=503,
@@ -44,6 +47,7 @@ def admin_login(payload: AdminLoginRequest) -> AdminLoginResponse:
         )
     if not verify_admin_password(payload.password):
         raise HTTPException(status_code=401, detail="Incorrect password.")
+    clear_admin_login_rate_limit(request)
     token, expires_at = create_admin_token()
     return AdminLoginResponse(token=token, expires_at=expires_at)
 

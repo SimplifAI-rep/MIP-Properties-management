@@ -13,6 +13,9 @@ seeded app rows always line up with what the parsers actually read:
 Usage (from the repo root):
 
     backend\\.venv\\Scripts\\python.exe scripts\\seed_test_db.py
+    backend\\.venv\\Scripts\\python.exe scripts\\seed_test_db.py --yes
+
+Local SQLite only. Rebuilding the working app database asks you to type `yes`, or pass `--yes`.
 
 The existing database file is copied to ``<name>.bak-<timestamp>`` before it is
 replaced, so a previous dev database can always be restored.
@@ -180,6 +183,11 @@ def main() -> int:
         action="store_true",
         help="Delete the existing database instead of copying it aside first",
     )
+    parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="Skip the confirmation prompt when rebuilding the working app database",
+    )
     args = parser.parse_args()
 
     for path in (BANK_XLSX, CARD1_XLSX, CARD2_XLSX):
@@ -194,13 +202,16 @@ def main() -> int:
     sys.path.insert(0, str(BACKEND))
 
     from app.core.config import get_settings
+    from app.core.local_db_guard import confirm_destructive, require_local_sqlite
 
     settings = get_settings()
-    db_path = resolve_db_path(settings.database_url)
-    if db_path is None:
-        raise SystemExit(
-            f"Refusing to seed a non-SQLite database ({settings.database_url})."
-        )
+    db_path = require_local_sqlite(settings.database_url, action="seed the test database")
+    confirm_destructive(
+        db_path=db_path,
+        yes=args.yes,
+        action="rebuild the working database",
+        explicit_db=bool(args.db),
+    )
 
     saved = backup_and_reset(db_path, backup=not args.no_backup)
 

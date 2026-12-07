@@ -1,4 +1,6 @@
 .env
+.env.*
+!.env.example
 __pycache__/
 *.py[cod]
 .venv/
@@ -19,8 +21,11 @@ docs/SimplifAI_Workflow_Discussion.aux
 docs/SimplifAI_Workflow_Discussion.log
 docs/SimplifAI_Workflow_Discussion.out
 docs/SimplifAI_Workflow_Discussion.toc
-data/ClientData/~$Management expenses sheet.xlsx
-data/ClientData/inspection_dumps/*
+# Real client Excel/PDF stays on disk only. Do not commit names or money files.
+data/ClientData/**
+!data/ClientData/
+!data/ClientData/README.md
+backend/_probe*.py
 manual tests/
 scripts/generate_manual_test_suite.py
 .vercel

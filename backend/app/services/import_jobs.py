@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from app.core.database import SessionLocal
+from app.core.errors import client_error_detail
 from app.services.client_data_upload import (
     run_client_data_import,
 )
@@ -194,7 +195,7 @@ def _run_job(job_id: str, reset: bool, files_used: list[str]) -> None:
             job_id,
             status="failed",
             message="Import failed",
-            error=str(exc),
+            error=client_error_detail(exc, "Import failed."),
             result=None,
         )
     finally:

@@ -20,7 +20,12 @@ _login_attempts: dict[str, list[float]] = defaultdict(list)
 
 def _secret() -> str:
     settings = get_settings()
-    # Derive a stable signing key from the admin password.
+    custom = settings.admin_token_secret.strip()
+    if custom:
+        return hashlib.sha256(
+            f"simplifai-admin-token:{custom}".encode("utf-8")
+        ).hexdigest()
+    # Default: derive a stable signing key from the admin password.
     return hashlib.sha256(
         f"simplifai-admin:{settings.admin_password}".encode("utf-8")
     ).hexdigest()

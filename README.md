@@ -163,7 +163,7 @@ Copy `.env.example` to `.env` at the project root.
 
 - **Database:** leave `DATABASE_URL` unset to use `simplifai.db` at the project root (recommended). Relative SQLite URLs resolve from process cwd and can point at the wrong file.
 - **Frontend API URL:** `frontend/.env` → `VITE_API_BASE_URL=http://localhost:8000/api/v1`
-- **Admin:** `ADMIN_PASSWORD` (required to sign in as admin and to reset the database)
+- **Admin:** `ADMIN_PASSWORD` (required to sign in as admin and to reset the database). Optional `ADMIN_TOKEN_SECRET` signs admin tokens separately; leave it unset to keep current login behavior.
 - **AI:** optional `LLM_API_KEY`
 - **Feedback email:** SMTP settings in `.env`
 - **Secrets:** real passwords and API keys stay in `.env` or the host dashboard. Example files use placeholders only.

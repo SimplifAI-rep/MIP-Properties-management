@@ -71,6 +71,44 @@ def test_admin_login_and_session(client, monkeypatch):
     get_settings.cache_clear()
 
 
+def test_admin_token_secret_is_optional_and_keeps_login(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-secret")
+    monkeypatch.delenv("ADMIN_TOKEN_SECRET", raising=False)
+    get_settings.cache_clear()
+
+    ok = client.post("/api/v1/auth/admin/login", json={"password": "test-admin-secret"})
+    assert ok.status_code == 200, ok.text
+    token = ok.json()["token"]
+    assert verify_admin_token(token)
+
+    get_settings.cache_clear()
+
+
+def test_admin_token_secret_signs_tokens_separately_from_password(monkeypatch):
+    monkeypatch.setenv("ADMIN_PASSWORD", "test-admin-secret")
+    monkeypatch.delenv("ADMIN_TOKEN_SECRET", raising=False)
+    get_settings.cache_clear()
+    password_signed, _ = create_admin_token()
+    assert verify_admin_token(password_signed)
+
+    monkeypatch.setenv("ADMIN_TOKEN_SECRET", "separate-token-secret")
+    get_settings.cache_clear()
+    assert verify_admin_token(password_signed) is False
+
+    secret_signed, _ = create_admin_token()
+    assert verify_admin_token(secret_signed)
+
+    monkeypatch.setenv("ADMIN_PASSWORD", "rotated-admin-password")
+    get_settings.cache_clear()
+    assert verify_admin_token(secret_signed)
+
+    monkeypatch.setenv("ADMIN_TOKEN_SECRET", "another-token-secret")
+    get_settings.cache_clear()
+    assert verify_admin_token(secret_signed) is False
+
+    get_settings.cache_clear()
+
+
 def test_admin_login_rate_limit(client, monkeypatch):
     from app.core import admin_auth
 

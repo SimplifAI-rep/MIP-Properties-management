@@ -29,6 +29,8 @@ Do this **before** pointing env vars at `/var/data` if the service is still on F
 | `ENABLE_API_DOCS` | leave unset (docs stay on, same as today). Set `false` later if you want `/docs` hidden |
 | `DEBUG_ERRORS` | leave unset (current error text stays). Set `false` later to hide unexpected internals |
 
+Automatic error-report emails redact amounts, emails, card last4, file paths, and URL query strings. Manual Feedback messages stay as the client typed them.
+
 5. Save → wait for redeploy → open `https://YOUR-SERVICE.onrender.com/api/v1/health` → `{"status":"ok"}`
 6. In the Vercel app: **Data Import** with ClientData Excel files (use admin login if you reset). The disk DB starts empty after first attach.
 

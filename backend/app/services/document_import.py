@@ -498,7 +498,11 @@ class DocumentImportService:
             return [draft], "manual", "LLM_API_KEY not configured."
 
         try:
-            draft = self._extract_with_llm(content, ctx, is_image=True)
+            draft = self._extract_with_llm(
+                content,
+                ctx,
+                images=[(ctx.mime_type or "image/png", content)],
+            )
             return [draft], "llm", None
         except Exception as exc:
             logger.exception("LLM image extraction failed")
@@ -525,12 +529,18 @@ class DocumentImportService:
             return [draft], "manual", "LLM_API_KEY not configured."
 
         try:
-            draft = self._extract_with_llm(
-                content,
-                ctx,
-                is_image=False,
-                pdf_text=pdf_text,
-            )
+            if self._pdf_text_is_usable(pdf_text):
+                draft = self._extract_with_llm(content, ctx, pdf_text=pdf_text)
+            else:
+                page_images = self._render_pdf_pages(content)
+                if page_images:
+                    draft = self._extract_with_llm(
+                        content,
+                        ctx,
+                        images=[("image/png", image) for image in page_images],
+                    )
+                else:
+                    draft = self._extract_with_llm(content, ctx, pdf_text=pdf_text)
             return [draft], "llm", None
         except Exception as exc:
             logger.exception("LLM PDF extraction failed")
@@ -560,6 +570,38 @@ class DocumentImportService:
         if status == 429:
             return "AI extraction rate-limited. Fill in the fields manually and try again later."
         return f"AI extraction failed: {exc}"
+
+    @staticmethod
+    def _pdf_text_is_usable(text: str) -> bool:
+        """True when PDF text is readable enough to send instead of page images."""
+        return DocumentImportService._readable_notes(text, max_len=2000) is not None
+
+    def _render_pdf_pages(self, content: bytes, *, max_pages: int = 2) -> list[bytes]:
+        """Rasterize the first pages of a scanned PDF for the vision model."""
+        try:
+            import pymupdf
+        except ImportError:
+            logger.warning("PyMuPDF not installed — scanned PDF rendering unavailable")
+            return []
+
+        images: list[bytes] = []
+        try:
+            document = pymupdf.open(stream=content, filetype="pdf")
+        except Exception:
+            logger.exception("Failed to open PDF for page rendering")
+            return []
+        try:
+            for index, page in enumerate(document):
+                if index >= max_pages:
+                    break
+                pixmap = page.get_pixmap(matrix=pymupdf.Matrix(2, 2))
+                images.append(pixmap.tobytes("png"))
+        except Exception:
+            logger.exception("Failed to render PDF pages")
+            return images
+        finally:
+            document.close()
+        return images
 
     def _extract_pdf_text(self, content: bytes) -> str:
         try:
@@ -670,10 +712,10 @@ class DocumentImportService:
 
     def _extract_with_llm(
         self,
-        content: bytes,
+        _content: bytes,
         ctx: AnalyzeContext,
         *,
-        is_image: bool,
+        images: list[tuple[str, bytes]] | None = None,
         pdf_text: str = "",
     ) -> TransactionDraft:
         catalog = self._property_catalog()
@@ -702,28 +744,39 @@ class DocumentImportService:
             "Match the document to the most likely property/client from the catalog using "
             "property name, owner name, address, client_prop_id, or bank account number. "
             "Use null for fields you cannot determine. "
+            "For a receipt or invoice, amount is the payable total (amount due or grand total), "
+            "not a VAT-only line or a subtotal. "
+            "Accept dates as YYYY-MM-DD or dd/mm/yyyy and return transaction_date as YYYY-MM-DD. "
+            "vendor_name is the seller. "
+            "Use currency ILS when the document shows ₪, NIS, or shekel. "
+            "description is a short Hebrew or English note only when that text is readable. "
+            "matched_property_id must be a UUID copied from the catalog, or null. "
+            "Do not invent a property, owner, or id. "
             "If Hebrew (or other) text is garbled, unreadable, or OCR garbage, leave description null. "
             f"Allowed categories: {', '.join(EXPENSE_CATEGORIES)}. "
             f"Allowed sources: {', '.join(EXPENSE_SOURCES)}. "
             f"Allowed payment methods: {', '.join(PAYMENT_METHODS)}."
         )
 
-        if is_image:
-            media_type = ctx.mime_type
-            encoded = base64.b64encode(content).decode("ascii")
+        if images:
             user_content: list[dict] | str = [
                 {
                     "type": "text",
                     "text": (
-                        "Extract transaction details and match the correct client/property.\n"
+                        "Extract transaction details from this receipt or document "
+                        "and match the correct client/property.\n"
                         f"Known properties catalog:\n{catalog_json}"
                     ),
                 },
-                {
-                    "type": "image_url",
-                    "image_url": {"url": f"data:{media_type};base64,{encoded}"},
-                },
             ]
+            for media_type, image_bytes in images[:2]:
+                encoded = base64.b64encode(image_bytes).decode("ascii")
+                user_content.append(
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{media_type};base64,{encoded}"},
+                    }
+                )
         else:
             text_block = pdf_text or "(No extractable text — document may be a scanned image PDF.)"
             user_content = (
@@ -1181,14 +1234,16 @@ class DocumentImportService:
         if amount is None:
             warnings.append(FieldWarning(field="amount", message="Missing amount.", severity="error"))
 
-        has_errors = any(w.severity == "error" for w in warnings)
-        # Document uploads always need human confirmation
-        if has_errors:
-            status: Literal["ready", "needs_review", "error"] = "error"
-        elif confidence == "high" and not warnings:
-            status = "ready"
-        else:
-            status = "needs_review"
+        # Ready means the review screen can be saved as-is. Confirm still creates the row.
+        complete = (
+            property_id is not None
+            and transaction_date is not None
+            and amount is not None
+            and amount > 0
+        )
+        status: Literal["ready", "needs_review", "error"] = (
+            "ready" if complete else "needs_review"
+        )
 
         meta = matched
         return TransactionDraft(

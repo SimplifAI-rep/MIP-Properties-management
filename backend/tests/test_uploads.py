@@ -1,3 +1,4 @@
+import json
 from io import BytesIO
 from uuid import UUID
 
@@ -322,6 +323,230 @@ def test_confirm_pdf_upload_creates_expense_linked_to_client(client, db, monkeyp
     file_resp = client.get(f"/api/v1/uploads/{upload_id}/file")
     assert file_resp.status_code == 200
     assert file_resp.headers["content-type"].startswith("application/pdf")
+
+
+def _llm_settings():
+    return type(
+        "S",
+        (),
+        {
+            "llm_api_key": "test-key",
+            "llm_model": "gpt-4o-mini",
+            "llm_base_url": "https://api.openai.com/v1",
+            "default_currency": "ILS",
+        },
+    )()
+
+
+def _llm_http_response(payload: dict):
+    from unittest.mock import MagicMock
+
+    response = MagicMock()
+    response.raise_for_status.return_value = None
+    response.json.return_value = {
+        "choices": [{"message": {"content": json.dumps(payload)}}]
+    }
+    return response
+
+
+def _receipt_llm_payload(**overrides):
+    payload = {
+        "transaction_type": "expense",
+        "transaction_date": "2026-05-01",
+        "amount": 350,
+        "currency": "ILS",
+        "vendor_name": "Electric Co",
+        "description": "May electricity",
+        "category": "utilities",
+        "source": "manual_company",
+        "payment_method": "company_account",
+        "matched_property_id": str(PROPERTY_ROTHSCHILD_ID),
+        "confidence": "high",
+        "missing_fields": [],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_analyze_text_pdf_sends_text_not_page_images(client, db, monkeypatch):
+    from unittest.mock import patch
+
+    monkeypatch.setattr("app.services.document_import.get_settings", lambda: _llm_settings())
+    captured: dict = {}
+
+    def fake_post(*_args, **kwargs):
+        captured["payload"] = kwargs["json"]
+        return _llm_http_response(_receipt_llm_payload())
+
+    def fail_render(*_args, **_kwargs):
+        raise AssertionError("A readable PDF should not be rendered to images")
+
+    monkeypatch.setattr(
+        "app.services.document_import.DocumentImportService._render_pdf_pages",
+        fail_render,
+    )
+    pdf = _make_text_pdf(
+        "Invoice for Rothschild 12 Total 350.00 Date 2026-05-01 Electric Co"
+    )
+    before = db.scalars(select(Expense)).all()
+    with patch("app.services.document_import.httpx.post", side_effect=fake_post):
+        response = client.post(
+            "/api/v1/uploads/analyze",
+            data={"transaction_type": "auto"},
+            files={"file": ("receipt.pdf", pdf, "application/pdf")},
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["parser"] == "llm"
+    assert body["drafts"][0]["status"] == "ready"
+    assert body["drafts"][0]["amount"] == "350.00"
+    assert body["ready_count"] == 1
+    user_message = captured["payload"]["messages"][1]["content"]
+    assert isinstance(user_message, str)
+    assert "PDF text:" in user_message
+    assert "payable total" in captured["payload"]["messages"][0]["content"]
+    assert db.scalars(select(Expense)).all() == before
+
+
+def test_analyze_image_receipt_fills_draft_without_creating_transaction(client, db, monkeypatch):
+    from unittest.mock import patch
+
+    from tests.test_upload_security import PNG
+
+    monkeypatch.setattr("app.services.document_import.get_settings", lambda: _llm_settings())
+    captured: dict = {}
+
+    def fake_post(*_args, **kwargs):
+        captured["payload"] = kwargs["json"]
+        return _llm_http_response(_receipt_llm_payload(amount=18.4, description="Card fee"))
+
+    before = len(db.scalars(select(Expense)).all())
+    with patch("app.services.document_import.httpx.post", side_effect=fake_post):
+        response = client.post(
+            "/api/v1/uploads/analyze",
+            files={"file": ("receipt.png", PNG, "image/png")},
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["parser"] == "llm"
+    assert body["drafts"][0]["status"] == "ready"
+    assert body["drafts"][0]["property_id"] == str(PROPERTY_ROTHSCHILD_ID)
+    assert body["drafts"][0]["amount"] == "18.40"
+    user_content = captured["payload"]["messages"][1]["content"]
+    assert isinstance(user_content, list)
+    assert any(part.get("type") == "image_url" for part in user_content)
+    assert len(db.scalars(select(Expense)).all()) == before
+
+
+def test_analyze_image_receipt_needs_review_when_amount_missing(client, monkeypatch):
+    from unittest.mock import patch
+
+    from tests.test_upload_security import PNG
+
+    monkeypatch.setattr("app.services.document_import.get_settings", lambda: _llm_settings())
+
+    def fake_post(*_args, **_kwargs):
+        return _llm_http_response(_receipt_llm_payload(amount=None, confidence="low"))
+
+    with patch("app.services.document_import.httpx.post", side_effect=fake_post):
+        response = client.post(
+            "/api/v1/uploads/analyze",
+            files={"file": ("receipt.png", PNG, "image/png")},
+        )
+
+    assert response.status_code == 200
+    draft = response.json()["drafts"][0]
+    assert draft["status"] == "needs_review"
+    assert response.json()["ready_count"] == 0
+    assert response.json()["needs_review_count"] == 1
+
+
+def test_scanned_pdf_sends_rendered_pages(client, db, monkeypatch):
+    from unittest.mock import patch
+
+    from tests.test_upload_security import PNG
+
+    monkeypatch.setattr("app.services.document_import.get_settings", lambda: _llm_settings())
+    monkeypatch.setattr(
+        "app.services.document_import.DocumentImportService._extract_pdf_text",
+        lambda self, content: "",
+    )
+    monkeypatch.setattr(
+        "app.services.document_import.DocumentImportService._render_pdf_pages",
+        lambda self, content, max_pages=2: [PNG, PNG],
+    )
+    captured: dict = {}
+
+    def fake_post(*_args, **kwargs):
+        captured["payload"] = kwargs["json"]
+        return _llm_http_response(_receipt_llm_payload())
+
+    before = len(db.scalars(select(Expense)).all())
+    with patch("app.services.document_import.httpx.post", side_effect=fake_post):
+        response = client.post(
+            "/api/v1/uploads/analyze",
+            files={"file": ("scan.pdf", _make_text_pdf("ignored"), "application/pdf")},
+        )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["parser"] == "llm"
+    assert body["drafts"][0]["status"] == "ready"
+    user_content = captured["payload"]["messages"][1]["content"]
+    assert isinstance(user_content, list)
+    images = [part for part in user_content if part.get("type") == "image_url"]
+    assert len(images) == 2
+    assert len(db.scalars(select(Expense)).all()) == before
+
+
+def test_confirm_refuses_draft_without_property(client, db, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.document_import.get_settings",
+        lambda: type(
+            "S",
+            (),
+            {
+                "llm_api_key": "",
+                "llm_model": "gpt-4o-mini",
+                "llm_base_url": "https://api.openai.com/v1",
+                "default_currency": "ILS",
+            },
+        )(),
+    )
+    pdf = _make_text_pdf("Receipt with no recognizable property Total 40.00 Date 2026-06-01")
+    analyze = client.post(
+        "/api/v1/uploads/analyze",
+        files={"file": ("unknown.pdf", pdf, "application/pdf")},
+    )
+    assert analyze.status_code == 200
+    upload_id = analyze.json()["upload_id"]
+    drafts = analyze.json()["drafts"]
+    drafts[0]["property_id"] = None
+    drafts[0]["transaction_type"] = "expense"
+    drafts[0]["transaction_date"] = "2026-06-01"
+    drafts[0]["amount"] = "40.00"
+    drafts[0]["category"] = "other"
+    drafts[0]["source"] = "manual_company"
+    drafts[0]["payment_method"] = "company_account"
+
+    confirm = client.post(f"/api/v1/uploads/{upload_id}/confirm", json={"drafts": drafts})
+    assert confirm.status_code == 400
+    assert "property_id" in confirm.text
+    assert db.scalars(select(Expense)).all() == []
+
+
+def test_render_pdf_pages_returns_png_bytes():
+    from app.services.document_import import DocumentImportService
+
+    images = DocumentImportService._render_pdf_pages(
+        object(),
+        _make_text_pdf("Receipt total 10"),
+        max_pages=2,
+    )
+    assert images
+    assert images[0].startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def test_spreadsheet_still_requires_property_id(client):

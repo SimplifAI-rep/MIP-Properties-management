@@ -454,7 +454,7 @@ def normalize_prop_key(raw: Any) -> str:
     elif isinstance(raw, float):
         text = str(int(raw)) if raw.is_integer() else format(raw, "g")
     else:
-    text = str(raw).strip()
+        text = str(raw).strip()
     if not text:
         return ""
     if re.fullmatch(r"\d+\.0+", text):
@@ -518,23 +518,23 @@ def _parse_date(value: Any) -> date | None:
         # Bare Excel serial numbers (e.g. 28 → 1900-01-28) are not real transaction dates.
         return None
     else:
-    text = str(value).strip()
+        text = str(value).strip()
         if not text or text.lower() in {"none", "nan", "nat"}:
-        return None
+            return None
         parsed = None
-    try:
-            parsed = datetime.fromisoformat(text.replace("Z", "")).date()
-    except ValueError:
-        pass
-        if parsed is None:
-    for fmt in ("%d.%m.%Y", "%d/%m/%Y", "%Y-%m-%d", "%d.%m.%y", "%d/%m/%y"):
         try:
+            parsed = datetime.fromisoformat(text.replace("Z", "")).date()
+        except ValueError:
+            pass
+        if parsed is None:
+            for fmt in ("%d.%m.%Y", "%d/%m/%Y", "%Y-%m-%d", "%d.%m.%y", "%d/%m/%y"):
+                try:
                     parsed = datetime.strptime(text, fmt).date()
                     break
-        except ValueError:
-            continue
+                except ValueError:
+                    continue
         if parsed is None:
-    return None
+            return None
 
     # Excel often turns day-only / serial cells into January 1900.
     if parsed.year < 2000:
@@ -695,7 +695,7 @@ class ClientDataImportService:
         self._checkpoint()
         if include_management:
             self._report("Importing management ledger…")
-        self._import_management_workbook()
+            self._import_management_workbook()
             self._checkpoint()
         if include_bank:
             self._report("Importing bank statement…")
@@ -1365,9 +1365,9 @@ class ClientDataImportService:
                 None,
             )
 
-        owners_by_name: dict[str, Owner] = {
-            o.name: o for o in self.db.scalars(select(Owner)).all()
-        }
+            owners_by_name: dict[str, Owner] = {
+                o.name: o for o in self.db.scalars(select(Owner)).all()
+            }
             self.current_client_ids = set()
 
             def upsert_row(
@@ -1376,8 +1376,8 @@ class ClientDataImportService:
                 *,
                 default_status: str,
             ) -> None:
-            if not row_values:
-                return
+                if not row_values:
+                    return
 
                 final_raw = client_list_col(row_values, header, "final_id")
                 prop_number_raw = client_list_col(row_values, header, "prop_number")
@@ -1388,9 +1388,9 @@ class ClientDataImportService:
                 address = client_list_col(row_values, header, "address")
                 city = client_list_col(row_values, header, "city")
 
-            if prop_raw is None:
-                return
-            header_probe = str(prop_raw).strip().lower()
+                if prop_raw is None:
+                    return
+                header_probe = str(prop_raw).strip().lower()
                 if header_probe in {
                     "property number",
                     "property\nnumber",
@@ -1399,10 +1399,10 @@ class ClientDataImportService:
                     "final #",
                     "final#",
                 }:
-                return
+                    return
 
-            canonical = normalize_prop_key(prop_raw)
-            if not canonical:
+                canonical = normalize_prop_key(prop_raw)
+                if not canonical:
                     if len(self.stats.warnings) < MAX_WARNING_MESSAGES:
                         self.stats.warnings.append(
                             f"Skipped client row with empty prop id: {row_values[:3]}"
@@ -1414,7 +1414,7 @@ class ClientDataImportService:
                         reason="empty_prop_id",
                         details=str(row_values[:9]),
                     )
-                return
+                    return
 
                 status = default_status
                 if "active" in header:
@@ -1426,27 +1426,27 @@ class ClientDataImportService:
                     elif parsed_active is False:
                         status = "inactive"
 
-            owner_name = _owner_display_name(last_name, first_name, hebrew)
-            owner = owners_by_name.get(owner_name)
-            if not owner:
-                owner = Owner(name=owner_name)
-                self.db.add(owner)
-                self.db.flush()
-                owners_by_name[owner_name] = owner
-                self.stats.owners_created += 1
+                owner_name = _owner_display_name(last_name, first_name, hebrew)
+                owner = owners_by_name.get(owner_name)
+                if not owner:
+                    owner = Owner(name=owner_name)
+                    self.db.add(owner)
+                    self.db.flush()
+                    owners_by_name[owner_name] = owner
+                    self.stats.owners_created += 1
 
-            existing = self.properties_by_id.get(canonical)
-            if existing is None:
-                existing = self.db.scalars(
-                    select(Property).where(Property.client_prop_id == canonical)
-                ).first()
+                existing = self.properties_by_id.get(canonical)
+                if existing is None:
+                    existing = self.db.scalars(
+                        select(Property).where(Property.client_prop_id == canonical)
+                    ).first()
 
-            addr = _optional_str(address)
-            city_s = _optional_str(city)
+                addr = _optional_str(address)
+                city_s = _optional_str(city)
                 label = excel_cell_label(final_raw) or excel_cell_label(prop_number_raw)
                 display_name = f"{addr}" if addr else (label or f"Property {canonical}")
-            if city_s and addr:
-                display_name = f"{addr}, {city_s}"
+                if city_s and addr:
+                    display_name = f"{addr}, {city_s}"
 
                 if looks_like_shared_prop(final_raw, prop_number_raw, canonical, display_name):
                     # Remember the listed shared ID, but only create the property
@@ -1464,29 +1464,29 @@ class ClientDataImportService:
                     }
                     return
 
-            if existing is None:
-                existing = Property(
-                    owner_id=owner.id,
-                    client_prop_id=canonical,
-                    name=display_name,
-                    address=addr,
-                    city=city_s,
-                    status=status,
-                )
-                self.db.add(existing)
-                self.db.flush()
-                self.stats.properties_created += 1
-            else:
-                # Keep current list as source of truth when overlapping
-                if status == "active" or existing.status != "active":
-                    existing.owner_id = owner.id
-                    existing.name = display_name
-                    existing.address = addr
-                    existing.city = city_s
-                    existing.status = status
+                if existing is None:
+                    existing = Property(
+                        owner_id=owner.id,
+                        client_prop_id=canonical,
+                        name=display_name,
+                        address=addr,
+                        city=city_s,
+                        status=status,
+                    )
+                    self.db.add(existing)
+                    self.db.flush()
+                    self.stats.properties_created += 1
+                else:
+                    # Keep current list as source of truth when overlapping
+                    if status == "active" or existing.status != "active":
+                        existing.owner_id = owner.id
+                        existing.name = display_name
+                        existing.address = addr
+                        existing.city = city_s
+                        existing.status = status
 
-            self.properties_by_id[canonical] = existing
-            self._register_aliases(canonical, prop_raw)
+                self.properties_by_id[canonical] = existing
+                self._register_aliases(canonical, prop_raw)
                 if prop_number_raw is not None and excel_cell_label(prop_number_raw):
                     self._register_aliases(canonical, prop_number_raw)
                 if final_raw is not None and excel_cell_label(final_raw):
@@ -1511,12 +1511,12 @@ class ClientDataImportService:
                         if canonical and mapped in self.properties_by_id:
                             self._register_aliases(mapped, probe)
                             self.listed_client_ids.add(mapped)
-                continue
+                            continue
                     upsert_row(values, header, default_status=default_status)
 
             import_sheet(current, default_status="active", skip_if_listed=False)
 
-        if past_name:
+            if past_name:
                 import_sheet(wb[past_name], default_status="inactive", skip_if_listed=True)
 
             self.db.flush()
@@ -1532,7 +1532,7 @@ class ClientDataImportService:
         sheet_raw: Any,
         prop_number_raw: Any,
     ) -> None:
-                    self._register_aliases(canonical, prop_raw)
+        self._register_aliases(canonical, prop_raw)
         if sheet_raw is not None and excel_cell_label(sheet_raw):
             self._register_aliases(canonical, sheet_raw)
         number_key = normalize_prop_key(prop_number_raw)
@@ -1590,7 +1590,7 @@ class ClientDataImportService:
                         status="inactive",
                     )
                     self.db.add(existing)
-        self.db.flush()
+                    self.db.flush()
                     self.stats.properties_created += 1
                 else:
                     existing.owner_id = owner.id
@@ -1743,13 +1743,13 @@ class ClientDataImportService:
 
         wb = self._open_workbook(path)
         try:
-        # Import Buffer sheet onto BUFFER property
-        if "Buffer" in wb.sheetnames:
-            self._import_ledger_sheet(wb["Buffer"], default_prop_id=BUFFER_PROP_ID, sheet_label="Buffer")
+            # Import Buffer sheet onto BUFFER property
+            if "Buffer" in wb.sheetnames:
+                self._import_ledger_sheet(wb["Buffer"], default_prop_id=BUFFER_PROP_ID, sheet_label="Buffer")
 
-        for sheet_name in wb.sheetnames:
-            if sheet_name.strip().lower() in META_SHEETS:
-                continue
+            for sheet_name in wb.sheetnames:
+                if sheet_name.strip().lower() in META_SHEETS:
+                    continue
                 # Combined / owner-label sheets (Silver ex, 801-618-619) use per-row Prop ID
                 if sheet_uses_row_prop_ids(sheet_name) and self._resolve_property(sheet_name) is None:
                     self._report(f"Importing sheet {sheet_name}…")
@@ -1757,41 +1757,41 @@ class ClientDataImportService:
                         wb[sheet_name], default_prop_id=None, sheet_label=sheet_name
                     )
                     self._checkpoint()
-                continue
-
-            prop = self._resolve_property(sheet_name)
-            if prop is None:
-                # Auto-create property from sheet name so we don't lose history
-                canonical = normalize_prop_key(sheet_name)
-                if not canonical:
-                    self.stats.warnings.append(f"Skipping sheet with unusable name: {sheet_name!r}")
                     continue
+
+                prop = self._resolve_property(sheet_name)
+                if prop is None:
+                    # Auto-create property from sheet name so we don't lose history
+                    canonical = normalize_prop_key(sheet_name)
+                    if not canonical:
+                        self.stats.warnings.append(f"Skipping sheet with unusable name: {sheet_name!r}")
+                        continue
                     past_owner = self._ensure_past_clients_owner()
-                prop = Property(
+                    prop = Property(
                         owner_id=past_owner.id,
-                    client_prop_id=canonical,
-                    name=f"Property {canonical} (from ledger)",
+                        client_prop_id=canonical,
+                        name=f"Property {canonical} (from ledger)",
                         status="inactive",
-                )
-                self.db.add(prop)
-                self.db.flush()
-                self.properties_by_id[canonical] = prop
-                self._register_aliases(canonical, sheet_name)
-                self.stats.properties_created += 1
+                    )
+                    self.db.add(prop)
+                    self.db.flush()
+                    self.properties_by_id[canonical] = prop
+                    self._register_aliases(canonical, sheet_name)
+                    self.stats.properties_created += 1
                     if len(self.stats.warnings) < MAX_WARNING_MESSAGES:
-                self.stats.warnings.append(
-                    f"Created property {canonical} from sheet {sheet_name!r} (not in client list)"
-                )
+                        self.stats.warnings.append(
+                            f"Created property {canonical} from sheet {sheet_name!r} (not in client list)"
+                        )
 
                 self._report(f"Importing sheet {sheet_name}…")
-            self._import_ledger_sheet(
-                wb[sheet_name],
-                default_prop_id=prop.client_prop_id,
-                sheet_label=sheet_name,
-            )
+                self._import_ledger_sheet(
+                    wb[sheet_name],
+                    default_prop_id=prop.client_prop_id,
+                    sheet_label=sheet_name,
+                )
                 self._checkpoint()
 
-        self.db.flush()
+            self.db.flush()
         finally:
             wb.close()
             gc.collect()
@@ -1881,7 +1881,7 @@ class ClientDataImportService:
                     section=col("section") or col("type"),
                     notes=col("notes"),
                     details="Could not match Prop ID to a property",
-                    )
+                )
                 continue
 
             tx_date = _parse_date(col("date"))
@@ -2309,71 +2309,71 @@ class ClientDataImportService:
 
         wb = openpyxl.load_workbook(path, data_only=True)
         try:
-        ws = wb[wb.sheetnames[0]]
-        account = self.db.scalars(
-            select(BankAccount).where(BankAccount.account_number == COMPANY_ACCOUNT_NUMBER)
-        ).first()
-        buffer = self.properties_by_id[BUFFER_PROP_ID]
+            ws = wb[wb.sheetnames[0]]
+            account = self.db.scalars(
+                select(BankAccount).where(BankAccount.account_number == COMPANY_ACCOUNT_NUMBER)
+            ).first()
+            buffer = self.properties_by_id[BUFFER_PROP_ID]
 
-        header_row = None
-        headers: list[str] = []
-        for i, row in enumerate(ws.iter_rows(values_only=True), 1):
-            vals = [str(v).strip() if v is not None else "" for v in row]
-            if "תאריך" in vals and ("בחובה" in vals or "בזכות" in vals):
-                header_row = i
-                headers = vals
-                break
+            header_row = None
+            headers: list[str] = []
+            for i, row in enumerate(ws.iter_rows(values_only=True), 1):
+                vals = [str(v).strip() if v is not None else "" for v in row]
+                if "תאריך" in vals and ("בחובה" in vals or "בזכות" in vals):
+                    header_row = i
+                    headers = vals
+                    break
 
-        if header_row is None:
-            self.stats.errors.append("Could not find bank statement header row")
-            return
+            if header_row is None:
+                self.stats.errors.append("Could not find bank statement header row")
+                return
 
-        col = {name: idx for idx, name in enumerate(headers) if name}
+            col = {name: idx for idx, name in enumerate(headers) if name}
 
-        def get(row_vals: list[Any], name: str) -> Any:
-            idx = col.get(name)
-            if idx is None or idx >= len(row_vals):
-                return None
-            return row_vals[idx]
+            def get(row_vals: list[Any], name: str) -> Any:
+                idx = col.get(name)
+                if idx is None or idx >= len(row_vals):
+                    return None
+                return row_vals[idx]
 
-        for row_number, row in enumerate(ws.iter_rows(values_only=True), 1):
-            if row_number <= header_row:
-                continue
-            values = list(row)
-            tx_date = _parse_date(get(values, "תאריך"))
-            if tx_date is None:
-                continue
+            for row_number, row in enumerate(ws.iter_rows(values_only=True), 1):
+                if row_number <= header_row:
+                    continue
+                values = list(row)
+                tx_date = _parse_date(get(values, "תאריך"))
+                if tx_date is None:
+                    continue
 
-            debit = _parse_amount(get(values, "בחובה"))
-            credit = _parse_amount(get(values, "בזכות"))
-            ref = _optional_str(get(values, "אסמכתא"))
-            desc = _optional_str(get(values, "תיאור"))
-            extended = _optional_str(get(values, "תאור מורחב"))
-            full_desc = " | ".join(p for p in (desc, extended) if p)
+                debit = _parse_amount(get(values, "בחובה"))
+                credit = _parse_amount(get(values, "בזכות"))
+                ref = _optional_str(get(values, "אסמכתא"))
+                desc = _optional_str(get(values, "תיאור"))
+                extended = _optional_str(get(values, "תאור מורחב"))
+                full_desc = " | ".join(p for p in (desc, extended) if p)
 
-            prop = self._guess_property_from_text(full_desc) or buffer
+                prop = self._guess_property_from_text(full_desc) or buffer
 
-            if credit is not None:
+                if credit is not None:
                     import_key = f"bank:{COMPANY_ACCOUNT_NUMBER}:credit:{tx_date}:{credit}:{ref or ''}"
-                if import_key not in self.existing_deposit_keys:
-                    self.db.add(
-                        Deposit(
-                            bank_account_id=account.id if account else None,
-                            property_id=prop.id,
-                            transaction_date=tx_date,
-                            amount=credit,
-                            currency=self.settings.default_currency,
-                            reference=ref,
-                            description=full_desc,
-                            source="bank_statement",
-                            import_key=import_key,
+                    if import_key not in self.existing_deposit_keys:
+                        self.db.add(
+                            Deposit(
+                                bank_account_id=account.id if account else None,
+                                property_id=prop.id,
+                                transaction_date=tx_date,
+                                amount=credit,
+                                currency=self.settings.default_currency,
+                                reference=ref,
+                                description=full_desc,
+                                source="bank_statement",
+                                import_key=import_key,
                                 source_file=BANK_FILE,
+                            )
                         )
-                    )
-                    self.existing_deposit_keys.add(import_key)
-                    self.stats.deposits_created += 1
-                else:
-                    self.stats.deposits_skipped += 1
+                        self.existing_deposit_keys.add(import_key)
+                        self.stats.deposits_created += 1
+                    else:
+                        self.stats.deposits_skipped += 1
                         self._record_skip(
                             source_file=BANK_FILE,
                             sheet=ws.title,
@@ -2387,31 +2387,31 @@ class ClientDataImportService:
                             import_key=import_key,
                         )
 
-            if debit is not None:
+                if debit is not None:
                     import_key = f"bank:{COMPANY_ACCOUNT_NUMBER}:debit:{tx_date}:{debit}:{ref or ''}"
-                if import_key not in self.existing_expense_keys:
-                    self.db.add(
-                        Expense(
-                            property_id=prop.id,
-                            transaction_date=tx_date,
-                            amount=debit,
-                            currency=self.settings.default_currency,
-                            category=desc or "bank_transfer",
-                            source="bank_statement",
-                            payment_method="bank_transfer",
-                            vendor_name=None,
-                            reference=ref,
-                            description=full_desc,
-                            receipt_ref=ref,
-                            reconciled=False,
-                            import_key=import_key,
+                    if import_key not in self.existing_expense_keys:
+                        self.db.add(
+                            Expense(
+                                property_id=prop.id,
+                                transaction_date=tx_date,
+                                amount=debit,
+                                currency=self.settings.default_currency,
+                                category=desc or "bank_transfer",
+                                source="bank_statement",
+                                payment_method="bank_transfer",
+                                vendor_name=None,
+                                reference=ref,
+                                description=full_desc,
+                                receipt_ref=ref,
+                                reconciled=False,
+                                import_key=import_key,
                                 source_file=BANK_FILE,
+                            )
                         )
-                    )
-                    self.existing_expense_keys.add(import_key)
-                    self.stats.expenses_created += 1
-                else:
-                    self.stats.expenses_skipped += 1
+                        self.existing_expense_keys.add(import_key)
+                        self.stats.expenses_created += 1
+                    else:
+                        self.stats.expenses_skipped += 1
                         self._record_skip(
                             source_file=BANK_FILE,
                             sheet=ws.title,
@@ -2425,7 +2425,7 @@ class ClientDataImportService:
                             import_key=import_key,
                         )
 
-        self.db.flush()
+            self.db.flush()
         finally:
             wb.close()
             gc.collect()
@@ -2461,99 +2461,99 @@ class ClientDataImportService:
 
             wb = openpyxl.load_workbook(path, data_only=True)
             try:
-            ws = wb[wb.sheetnames[0]]
+                ws = wb[wb.sheetnames[0]]
 
-            card_last4 = "unknown"
-            for row in ws.iter_rows(values_only=True, max_row=10):
-                for cell in row:
-                    if cell is None:
-                        continue
-                    m = re.search(r"(\d{4})\s*$", str(cell))
-                    if m and "מסטרקארד" in str(cell):
-                        card_last4 = m.group(1)
+                card_last4 = "unknown"
+                for row in ws.iter_rows(values_only=True, max_row=10):
+                    for cell in row:
+                        if cell is None:
+                            continue
+                        m = re.search(r"(\d{4})\s*$", str(cell))
+                        if m and "מסטרקארד" in str(cell):
+                            card_last4 = m.group(1)
+                            break
+
+                account_number = f"{COMPANY_CC_ACCOUNT_PREFIX}{card_last4}"
+                account = self.db.scalars(
+                    select(BankAccount).where(BankAccount.account_number == account_number)
+                ).first()
+                if not account:
+                    account = BankAccount(
+                        property_id=None,
+                        bank_name="Bank Leumi Mastercard",
+                        account_number=account_number,
+                        currency=self.settings.default_currency,
+                        label=f"Credit card ••{card_last4}",
+                    )
+                    self.db.add(account)
+                    self.db.flush()
+                    self.stats.bank_accounts_created += 1
+
+                header_row = None
+                headers: list[str] = []
+                for i, row in enumerate(ws.iter_rows(values_only=True), 1):
+                    vals = [str(v).strip() if v is not None else "" for v in row]
+                    if "תאריך העסקה" in vals and "סכום חיוב" in vals:
+                        header_row = i
+                        headers = vals
                         break
-
-            account_number = f"{COMPANY_CC_ACCOUNT_PREFIX}{card_last4}"
-            account = self.db.scalars(
-                select(BankAccount).where(BankAccount.account_number == account_number)
-            ).first()
-            if not account:
-                account = BankAccount(
-                    property_id=None,
-                    bank_name="Bank Leumi Mastercard",
-                    account_number=account_number,
-                    currency=self.settings.default_currency,
-                    label=f"Credit card ••{card_last4}",
-                )
-                self.db.add(account)
-                self.db.flush()
-                self.stats.bank_accounts_created += 1
-
-            header_row = None
-            headers: list[str] = []
-            for i, row in enumerate(ws.iter_rows(values_only=True), 1):
-                vals = [str(v).strip() if v is not None else "" for v in row]
-                if "תאריך העסקה" in vals and "סכום חיוב" in vals:
-                    header_row = i
-                    headers = vals
-                    break
-            if header_row is None:
-                self.stats.errors.append(f"No credit-card header in {filename}")
-                continue
-
-            col = {name: idx for idx, name in enumerate(headers) if name}
-
-            def get(row_vals: list[Any], name: str) -> Any:
-                idx = col.get(name)
-                if idx is None or idx >= len(row_vals):
-                    return None
-                return row_vals[idx]
-
-            for row_number, row in enumerate(ws.iter_rows(values_only=True), 1):
-                if row_number <= header_row:
-                    continue
-                values = list(row)
-                # Skip totals
-                if any(v is not None and "סה" in str(v) for v in values[:5]):
+                if header_row is None:
+                    self.stats.errors.append(f"No credit-card header in {filename}")
                     continue
 
-                tx_date = _parse_date(get(values, "תאריך העסקה"))
-                merchant = _optional_str(get(values, "שם בית העסק"))
-                charge = get(values, "סכום חיוב")
-                # Negative charge = fee credit/refund — skip or treat as deposit
-                if charge is None:
-                    continue
-                try:
-                    charge_dec = Decimal(str(charge))
-                except (InvalidOperation, ValueError):
-                    continue
+                col = {name: idx for idx, name in enumerate(headers) if name}
 
-                if tx_date is None or merchant is None:
-                    continue
+                def get(row_vals: list[Any], name: str) -> Any:
+                    idx = col.get(name)
+                    if idx is None or idx >= len(row_vals):
+                        return None
+                    return row_vals[idx]
 
-                if charge_dec < 0:
-                    # Card credit / fee waiver
-                    amount = abs(charge_dec).quantize(Decimal("0.01"))
+                for row_number, row in enumerate(ws.iter_rows(values_only=True), 1):
+                    if row_number <= header_row:
+                        continue
+                    values = list(row)
+                    # Skip totals
+                    if any(v is not None and "סה" in str(v) for v in values[:5]):
+                        continue
+
+                    tx_date = _parse_date(get(values, "תאריך העסקה"))
+                    merchant = _optional_str(get(values, "שם בית העסק"))
+                    charge = get(values, "סכום חיוב")
+                    # Negative charge = fee credit/refund — skip or treat as deposit
+                    if charge is None:
+                        continue
+                    try:
+                        charge_dec = Decimal(str(charge))
+                    except (InvalidOperation, ValueError):
+                        continue
+
+                    if tx_date is None or merchant is None:
+                        continue
+
+                    if charge_dec < 0:
+                        # Card credit / fee waiver
+                        amount = abs(charge_dec).quantize(Decimal("0.01"))
                         import_key = f"cc:{card_last4}:credit:{tx_date}:{amount}:{merchant}"
-                    if import_key not in self.existing_deposit_keys:
-                        self.db.add(
-                            Deposit(
-                                bank_account_id=account.id,
-                                property_id=buffer.id,
-                                transaction_date=tx_date,
-                                amount=amount,
-                                currency=self.settings.default_currency,
-                                reference=None,
-                                description=merchant,
-                                source="credit_card",
-                                import_key=import_key,
+                        if import_key not in self.existing_deposit_keys:
+                            self.db.add(
+                                Deposit(
+                                    bank_account_id=account.id,
+                                    property_id=buffer.id,
+                                    transaction_date=tx_date,
+                                    amount=amount,
+                                    currency=self.settings.default_currency,
+                                    reference=None,
+                                    description=merchant,
+                                    source="credit_card",
+                                    import_key=import_key,
                                     source_file=filename,
+                                )
                             )
-                        )
-                        self.existing_deposit_keys.add(import_key)
-                        self.stats.deposits_created += 1
-                    else:
-                        self.stats.deposits_skipped += 1
+                            self.existing_deposit_keys.add(import_key)
+                            self.stats.deposits_created += 1
+                        else:
+                            self.stats.deposits_skipped += 1
                             self._record_skip(
                                 source_file=filename,
                                 sheet=ws.title,
@@ -2565,33 +2565,33 @@ class ClientDataImportService:
                                 details="Duplicate credit-card credit",
                                 import_key=import_key,
                             )
-                    continue
+                        continue
 
-                amount = charge_dec.quantize(Decimal("0.01"))
-                if amount <= 0:
-                    continue
+                    amount = charge_dec.quantize(Decimal("0.01"))
+                    if amount <= 0:
+                        continue
                     import_key = f"cc:{card_last4}:expense:{tx_date}:{amount}:{merchant}"
-                if import_key not in self.existing_expense_keys:
-                    self.db.add(
-                        Expense(
-                            property_id=buffer.id,
-                            transaction_date=tx_date,
-                            amount=amount,
-                            currency=self.settings.default_currency,
-                            category=merchant[:255],
-                            source="credit_card",
-                            payment_method="credit_card",
-                            vendor_name=merchant,
-                            description=merchant,
+                    if import_key not in self.existing_expense_keys:
+                        self.db.add(
+                            Expense(
+                                property_id=buffer.id,
+                                transaction_date=tx_date,
+                                amount=amount,
+                                currency=self.settings.default_currency,
+                                category=merchant[:255],
+                                source="credit_card",
+                                payment_method="credit_card",
+                                vendor_name=merchant,
+                                description=merchant,
                                 card_last4=None if card_last4 == "unknown" else card_last4,
-                            import_key=import_key,
+                                import_key=import_key,
                                 source_file=filename,
+                            )
                         )
-                    )
-                    self.existing_expense_keys.add(import_key)
-                    self.stats.expenses_created += 1
-                else:
-                    self.stats.expenses_skipped += 1
+                        self.existing_expense_keys.add(import_key)
+                        self.stats.expenses_created += 1
+                    else:
+                        self.stats.expenses_skipped += 1
                         self._record_skip(
                             source_file=filename,
                             sheet=ws.title,

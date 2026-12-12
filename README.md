@@ -152,8 +152,9 @@ npm run build
 # Inspect database contents (from project root)
 backend\.venv\Scripts\python.exe scripts\inspect_database.py
 
-# CLI ClientData import (UI import is preferred)
-backend\.venv\Scripts\python.exe scripts\import_client_data.py --reset
+# CLI ClientData import (UI import is preferred). Local SQLite only.
+# --reset asks you to type yes, or pass --yes, before wiping the working database.
+backend\.venv\Scripts\python.exe scripts\import_client_data.py --reset --yes
 ```
 
 ## Environment
@@ -162,8 +163,10 @@ Copy `.env.example` to `.env` at the project root.
 
 - **Database:** leave `DATABASE_URL` unset to use `simplifai.db` at the project root (recommended). Relative SQLite URLs resolve from process cwd and can point at the wrong file.
 - **Frontend API URL:** `frontend/.env` → `VITE_API_BASE_URL=http://localhost:8000/api/v1`
-- **Admin:** `ADMIN_PASSWORD` (required to sign in as admin and to reset the database)
+- **Admin:** `ADMIN_PASSWORD` (required to sign in as admin and to reset the database). Optional `ADMIN_TOKEN_SECRET` signs admin tokens separately; leave it unset to keep current login behavior.
 - **AI:** optional `LLM_API_KEY`
 - **Feedback email:** SMTP settings in `.env`
+- **Secrets:** real passwords and API keys stay in `.env` or the host dashboard. Example files use placeholders only.
+- **Client files:** keep Excel/PDF imports in `data/ClientData/` on disk. That folder is local and is not committed.
 
-See [docs/DEPLOY.md](docs/DEPLOY.md) for production deploy notes (Vercel frontend + Render backend with **persistent SQLite disk**).
+See [docs/DEPLOY.md](docs/DEPLOY.md) for production deploy notes (Vercel frontend + Render backend with **persistent SQLite disk**) and Render disk backup steps. Live data is on the Render disk, not in git.

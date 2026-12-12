@@ -3,6 +3,7 @@
 Usage:
   python scripts/import_client_data.py              # import (idempotent)
   python scripts/import_client_data.py --reset      # wipe DB tables then import
+  python scripts/import_client_data.py --reset --yes
   python scripts/import_client_data.py --verify-only
 
 Prefer the project venv. If you run system Python, this script will
@@ -80,6 +81,11 @@ def main() -> int:
         help="Drop all tables and re-import from ClientData",
     )
     parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="Skip the confirmation prompt when --reset wipes the working database",
+    )
+    parser.add_argument(
         "--verify-only",
         action="store_true",
         help="Only compare DB counts to Excel source totals",
@@ -92,9 +98,15 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    init_db()
+    from app.core.config import get_settings
+    from app.core.local_db_guard import confirm_destructive, require_local_sqlite
+
+    settings = get_settings()
+    db_path = require_local_sqlite(settings.database_url, action="import client data")
+    print(f"Using local database: {db_path}")
 
     if args.verify_only:
+        init_db()
         db = SessionLocal()
         try:
             report = verify_against_excel(db, args.data_dir)
@@ -102,6 +114,15 @@ def main() -> int:
             return 0 if report.get("ok") else 1
         finally:
             db.close()
+
+    if args.reset:
+        confirm_destructive(
+            db_path=db_path,
+            yes=args.yes,
+            action="wipe and re-import the working database",
+        )
+
+    init_db()
 
     if args.reset:
         reset_database()

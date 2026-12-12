@@ -259,7 +259,9 @@ def get_skip_report_path(report_id: str) -> Path:
     safe_id = Path(report_id).name
     if safe_id != report_id or not report_id.isalnum():
         raise HTTPException(status_code=400, detail="Invalid report id")
-    path = get_storage_root() / "import_reports" / f"{safe_id}_skipped_rows.xlsx"
+    from app.services.document_storage import resolve_stored_file
+
+    path = resolve_stored_file(f"import_reports/{safe_id}_skipped_rows.xlsx")
     if not path.exists():
         raise HTTPException(status_code=404, detail="Skip report not found")
     return path

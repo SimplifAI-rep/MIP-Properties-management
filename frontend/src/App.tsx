@@ -17,6 +17,7 @@ import { VerificationPage } from './pages/VerificationPage';
 import { OwnersPage } from './pages/OwnersPage';
 import { PropertiesPage } from './pages/PropertiesPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -32,48 +33,50 @@ export default function App() {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route element={<AppShell />}>
-                <Route index element={<DashboardPage />} />
-                <Route path="properties" element={<PropertiesPage />} />
-                <Route path="owners" element={<OwnersPage />} />
-                <Route path="transactions" element={<TransactionsPage />} />
-                <Route path="verification" element={<VerificationPage />} />
-                <Route path="next-cycle" element={<NextCyclePage />} />
-                <Route path="unassigned" element={<Navigate to="/transactions" replace />} />
-                <Route path="credit-cards" element={<CreditCardsPage />} />
-                <Route path="alerts" element={<AlertsPage />} />
-                <Route path="reports" element={<ReportsPage />} />
-                <Route
-                  path="data-import"
-                  element={
-                    <RequireAdmin>
-                      <DataImportPage />
-                    </RequireAdmin>
-                  }
-                />
-                <Route
-                  path="admin/alert-rules"
-                  element={
-                    <RequireAdmin>
-                      <AlertRulesPage />
-                    </RequireAdmin>
-                  }
-                />
-                <Route
-                  path="admin/bank-settings"
-                  element={
-                    <RequireAdmin>
-                      <AdminBankSettingsPage />
-                    </RequireAdmin>
-                  }
-                />
-                <Route path="ai" element={<AIQueryPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Route>
-            </Routes>
-          </BrowserRouter>
+          <ErrorBoundary>
+            <BrowserRouter>
+              <Routes>
+                <Route element={<AppShell />}>
+                  <Route index element={<DashboardPage />} />
+                  <Route path="properties" element={<PropertiesPage />} />
+                  <Route path="owners" element={<OwnersPage />} />
+                  <Route path="transactions" element={<TransactionsPage />} />
+                  <Route path="verification" element={<VerificationPage />} />
+                  <Route path="next-cycle" element={<NextCyclePage />} />
+                  <Route path="unassigned" element={<Navigate to="/transactions" replace />} />
+                  <Route path="credit-cards" element={<CreditCardsPage />} />
+                  <Route path="alerts" element={<AlertsPage />} />
+                  <Route path="reports" element={<ReportsPage />} />
+                  <Route
+                    path="data-import"
+                    element={
+                      <RequireAdmin>
+                        <DataImportPage />
+                      </RequireAdmin>
+                    }
+                  />
+                  <Route
+                    path="admin/alert-rules"
+                    element={
+                      <RequireAdmin>
+                        <AlertRulesPage />
+                      </RequireAdmin>
+                    }
+                  />
+                  <Route
+                    path="admin/bank-settings"
+                    element={
+                      <RequireAdmin>
+                        <AdminBankSettingsPage />
+                      </RequireAdmin>
+                    }
+                  />
+                  <Route path="ai" element={<AIQueryPage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Route>
+              </Routes>
+            </BrowserRouter>
+          </ErrorBoundary>
         </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

@@ -456,13 +456,19 @@ export function DataImportPage() {
           </p>
           {result.skip_report_id ? (
             <div className="mt-4">
-              <a
-                className="btn-primary inline-block"
-                href={api.getClientDataSkipReportUrl(result.skip_report_id)}
-                download
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  const reportId = result.skip_report_id;
+                  if (!reportId) return;
+                  void api.downloadClientDataSkipReport(reportId).catch((err) => {
+                    setError(err);
+                  });
+                }}
               >
                 Download skip-report Excel ({result.skipped_row_count} rows)
-              </a>
+              </button>
               <p className="mt-2 text-xs text-muted">
                 Includes Summary, Property status, row detail, and a reason legend.
               </p>

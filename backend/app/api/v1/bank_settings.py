@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.core.admin_auth import require_admin
+from app.core.errors import client_error_detail
 from app.models.bank_reconcile_session import BankReconcileSession
 from app.models.cc_reconcile_session import CcReconcileSession
 from app.schemas import (
@@ -171,7 +172,8 @@ async def parse_bank_balance_upload(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(
-            status_code=400, detail=f"Could not parse bank Excel: {exc}"
+            status_code=400,
+            detail=client_error_detail(exc, "Could not parse bank Excel."),
         ) from exc
     return BankBalanceParseResponse(
         bank_balance=parsed["bank_balance"],
@@ -201,7 +203,10 @@ async def create_reconcile_session(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=400, detail=f"Could not start reconcile: {exc}") from exc
+        raise HTTPException(
+            status_code=400,
+            detail=client_error_detail(exc, "Could not start reconcile."),
+        ) from exc
     return BankReconcileSessionResponse(**bank_reconcile_service.session_summary(db, session))
 
 

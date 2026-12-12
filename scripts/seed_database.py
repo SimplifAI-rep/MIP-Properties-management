@@ -8,11 +8,15 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 sys.path.insert(0, str(BACKEND))
 
+from app.core.config import get_settings  # noqa: E402
 from app.core.database import SessionLocal, init_db  # noqa: E402
+from app.core.local_db_guard import require_local_sqlite  # noqa: E402
 from app.services.seed import seed_reference_data  # noqa: E402
 
 
 def main() -> None:
+    db_path = require_local_sqlite(get_settings().database_url, action="seed the database")
+    print(f"Using local database: {db_path}")
     init_db()
     db = SessionLocal()
     try:

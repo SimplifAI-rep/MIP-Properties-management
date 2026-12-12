@@ -7,6 +7,11 @@ import smtplib
 from email.message import EmailMessage
 
 from app.core.config import Settings
+from app.services.feedback_redact import (
+    is_automatic_error_report,
+    redact_auto_report_text,
+    strip_url_query,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,25 +42,28 @@ def send_feedback_email(
             "Feedback email is not configured. Please contact your administrator."
         )
 
-    is_auto_error = (name or "").strip().lower().startswith("simplifai automatic error")
+    is_auto_error = is_automatic_error_report(name)
     subject_bits = ["SimplifAI error report" if is_auto_error else "SimplifAI feedback"]
     if name and not is_auto_error:
         subject_bits.append(f"from {name}")
     subject = " ".join(subject_bits)
 
+    body_message = redact_auto_report_text(message) if is_auto_error else message.strip()
+    body_page = strip_url_query(page_url) if is_auto_error else page_url
+
     body_lines = [
         "Automatic error report from SimplifAI:" if is_auto_error else "New feedback from SimplifAI:",
         "",
-        message.strip(),
+        body_message,
         "",
         "---",
     ]
     if name:
         body_lines.append(f"Name: {name}")
-    if reply_email:
+    if reply_email and not is_auto_error:
         body_lines.append(f"Reply-to: {reply_email}")
-    if page_url:
-        body_lines.append(f"Page: {page_url}")
+    if body_page:
+        body_lines.append(f"Page: {body_page}")
 
     msg = EmailMessage()
     msg["Subject"] = subject

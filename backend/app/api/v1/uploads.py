@@ -9,7 +9,7 @@ from app.models.property import Property
 from app.models.uploaded_document import UploadedDocument
 from app.schemas import UploadAnalyzeResponse, UploadConfirmRequest, UploadConfirmResponse
 from app.services.document_import import DocumentImportService
-from app.services.document_storage import get_storage_root, save_upload_file, validate_upload
+from app.services.document_storage import resolve_stored_file, save_upload_file, validate_upload
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
 
@@ -123,7 +123,7 @@ def get_upload_file(
     if not document:
         raise HTTPException(status_code=404, detail="Upload not found")
 
-    path = get_storage_root() / document.stored_path
+    path = resolve_stored_file(document.stored_path)
     if not path.exists():
         raise HTTPException(status_code=404, detail="Stored file not found")
 

@@ -690,8 +690,24 @@ export const api = {
       method: 'DELETE',
     }),
   getClientDataStatus: () => request<ClientDataStatusResponse>('/imports/client-data/status'),
-  getClientDataSkipReportUrl: (reportId: string) =>
-    `${API_BASE}/imports/client-data/reports/${reportId}`,
+  downloadClientDataSkipReport: async (reportId: string) => {
+    const headers = new Headers();
+    const token = getAdminToken();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const response = await fetch(`${API_BASE}/imports/client-data/reports/${reportId}`, {
+      headers,
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      throw appErrorFromResponse(response.status, detail);
+    }
+    const blob = await response.blob();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `import_skipped_rows_${reportId.slice(0, 8)}.xlsx`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  },
   submitFeedback: (payload: {
     message: string;
     name?: string;

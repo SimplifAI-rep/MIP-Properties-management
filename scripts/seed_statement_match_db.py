@@ -15,6 +15,9 @@ Opening is set from the imported matches only (TEST extras are added after).
 Usage (from the repo root):
 
     backend\\.venv\\Scripts\\python.exe scripts\\seed_statement_match_db.py
+    backend\\.venv\\Scripts\\python.exe scripts\\seed_statement_match_db.py --yes
+
+Local SQLite only. Rebuilding the working app database asks you to type `yes`, or pass `--yes`.
 """
 
 from __future__ import annotations
@@ -34,7 +37,7 @@ BANK_XLSX = CLIENT_DATA / "Bank Account example.xlsx"
 sys.path.insert(0, str(BACKEND))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from seed_test_db import backup_and_reset, resolve_db_path  # noqa: E402
+from seed_test_db import backup_and_reset  # noqa: E402
 
 
 def _add_verification_scenarios(db, *, start: date | None, end: date | None) -> None:
@@ -181,6 +184,11 @@ def main() -> int:
         action="store_true",
         help="Delete the existing database instead of copying it aside first",
     )
+    parser.add_argument(
+        "--yes",
+        action="store_true",
+        help="Skip the confirmation prompt when rebuilding the working app database",
+    )
     args = parser.parse_args()
 
     if not BANK_XLSX.exists():
@@ -191,11 +199,16 @@ def main() -> int:
         os.environ["DATABASE_URL"] = "sqlite:///" + str(target).replace("\\", "/")
 
     from app.core.config import get_settings
+    from app.core.local_db_guard import confirm_destructive, require_local_sqlite
 
     settings = get_settings()
-    db_path = resolve_db_path(settings.database_url)
-    if db_path is None:
-        raise SystemExit(f"Refusing to seed a non-SQLite database ({settings.database_url}).")
+    db_path = require_local_sqlite(settings.database_url, action="seed the statement-match database")
+    confirm_destructive(
+        db_path=db_path,
+        yes=args.yes,
+        action="rebuild the working database",
+        explicit_db=bool(args.db),
+    )
 
     saved = backup_and_reset(db_path, backup=not args.no_backup)
     if saved:

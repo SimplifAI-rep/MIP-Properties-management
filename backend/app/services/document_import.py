@@ -386,8 +386,11 @@ class DocumentImportService:
             else:
                 df = pd.read_excel(BytesIO(content))
         except Exception as exc:
-            draft = self._manual_draft(ctx, f"Could not read spreadsheet: {exc}")
-            return [draft], "excel", str(exc)
+            from app.core.errors import client_error_detail
+
+            message = client_error_detail(exc, "Could not read spreadsheet.")
+            draft = self._manual_draft(ctx, message)
+            return [draft], "excel", message
 
         df.columns = [str(column).strip().lower() for column in df.columns]
         missing = EXPENSE_EXCEL_COLUMNS - set(df.columns)

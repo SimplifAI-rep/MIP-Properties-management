@@ -118,7 +118,7 @@ def test_confirm_deposit_upload_inserts_record(client, db):
 
     deposits = db.scalars(select(Deposit).where(Deposit.reference == "UPLOAD-CONFIRM-001")).all()
     assert len(deposits) == 1
-    assert deposits[0].source == "file_upload"
+    assert deposits[0].source == ""
 
     document = db.get(UploadedDocument, UUID(upload_id))
     assert document is not None

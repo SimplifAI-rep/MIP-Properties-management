@@ -24,7 +24,6 @@ from app.models.bank_account import BankAccount
 from app.models.deposit import Deposit
 from app.models.expense import (
     EXPENSE_CATEGORIES,
-    EXPENSE_SOURCES,
     PAYMENT_METHODS,
     Expense,
 )
@@ -422,7 +421,7 @@ class DocumentImportService:
         amount = self._parse_optional_amount(row.get("amount"), warnings)
         currency = self._optional_str(row.get("currency")) or self.settings.default_currency
         category = self._optional_str(row.get("category")) or "other"
-        source = self._optional_str(row.get("source")) or "manual_company"
+        source = self._optional_str(row.get("source")) or ""
         payment_method = self._optional_str(row.get("payment_method")) or "company_account"
         vendor_name = self._optional_str(row.get("vendor_name"))
         reference = self._optional_str(row.get("reference"))
@@ -433,14 +432,6 @@ class DocumentImportService:
                 FieldWarning(
                     field="category",
                     message=f"Unknown category '{category}'. Choose a valid category.",
-                    severity="warning",
-                )
-            )
-        if source not in EXPENSE_SOURCES:
-            warnings.append(
-                FieldWarning(
-                    field="source",
-                    message=f"Unknown source '{source}'. Choose a valid source.",
                     severity="warning",
                 )
             )
@@ -704,7 +695,7 @@ class DocumentImportService:
             "Use null for fields you cannot determine. "
             "If Hebrew (or other) text is garbled, unreadable, or OCR garbage, leave description null. "
             f"Allowed categories: {', '.join(EXPENSE_CATEGORIES)}. "
-            f"Allowed sources: {', '.join(EXPENSE_SOURCES)}. "
+            "source is optional free text; leave it null when the document has no source. "
             f"Allowed payment methods: {', '.join(PAYMENT_METHODS)}."
         )
 
@@ -823,7 +814,7 @@ class DocumentImportService:
             # Never dump raw PDF extract into Notes — Hebrew PDFs often decode as glyph soup.
             description=None,
             category="other" if txn_type == "expense" else None,
-            source="manual_company" if txn_type == "expense" else None,
+            source=None,
             payment_method="company_account" if txn_type == "expense" else None,
             confidence="low",
             extra_warnings=warnings,
@@ -913,7 +904,7 @@ class DocumentImportService:
             reference=self._optional_str(data.get("reference")),
             description=self._readable_notes(self._optional_str(data.get("description"))),
             category=self._optional_str(data.get("category")) or "other",
-            source=self._optional_str(data.get("source")) or "manual_company",
+            source=self._optional_str(data.get("source")) or "",
             payment_method=self._optional_str(data.get("payment_method")) or "company_account",
             confidence=confidence,  # type: ignore[arg-type]
             extra_warnings=warnings,
@@ -1256,7 +1247,10 @@ class DocumentImportService:
             bank_account = self.db.get(BankAccount, bank_account_id)
             if not bank_account:
                 raise HTTPException(status_code=400, detail="Invalid bank_account_id")
-        elif draft.source not in {"bank_statement", "credit_card"}:
+        elif not (
+            (draft.import_key or "").startswith(("bank:", "cc:"))
+            or draft.source in {"bank_statement", "credit_card"}
+        ):
             raise HTTPException(status_code=400, detail="bank_account_id is required for deposits")
 
         force_create = draft.is_duplicate and draft.user_action == "add"
@@ -1284,7 +1278,7 @@ class DocumentImportService:
             currency=draft.currency or self.settings.default_currency,
             reference=draft.reference,
             description=self._readable_notes(draft.description),
-            source=draft.source or "file_upload",
+            source=(draft.source or "").strip(),
             receipt_ref=str(document.id),
             source_file=document.filename,
             import_key=import_key,
@@ -1300,15 +1294,15 @@ class DocumentImportService:
             raise HTTPException(status_code=400, detail="property_id is required")
         if not draft.transaction_date or not draft.amount:
             raise HTTPException(status_code=400, detail="transaction_date and amount are required")
-        if not draft.category or not draft.source or not draft.payment_method:
+        if not draft.category or not draft.payment_method:
             raise HTTPException(
                 status_code=400,
-                detail="category, source, and payment_method are required",
+                detail="category and payment_method are required",
             )
 
         _validate_expense_enums(
             category=draft.category,
-            source=draft.source,
+            source=draft.source or "",
             payment_method=draft.payment_method,
         )
 
@@ -1323,7 +1317,7 @@ class DocumentImportService:
             amount=draft.amount,
             currency=draft.currency or self.settings.default_currency,
             category=draft.category,
-            source=draft.source,
+            source=(draft.source or "").strip(),
             payment_method=draft.payment_method,
             vendor_name=draft.vendor_name,
             reference=draft.reference,

@@ -136,6 +136,7 @@ function PropertyExpandedDetails({
             </span>
           </div>
           {detail.address ? <p className="muted-text">{detail.address}</p> : null}
+          {detail.note ? <p className="muted-text">Note: {detail.note}</p> : null}
           <p className="mt-1 font-mono text-xs text-muted">Prop ID: {detail.client_prop_id}</p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <Link
@@ -225,6 +226,8 @@ export function PropertiesPage() {
   const [newName, setNewName] = useState('');
   const [newAddress, setNewAddress] = useState('');
   const [newCity, setNewCity] = useState('');
+  const [newNote, setNewNote] = useState('');
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [createMessage, setCreateMessage] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -290,20 +293,24 @@ export function PropertiesPage() {
 
   function resetPropertyForm() {
     setEditingId(null);
+    setShowCreateForm(false);
     setNewOwnerId('');
     setNewPropId('');
     setNewName('');
     setNewAddress('');
     setNewCity('');
+    setNewNote('');
   }
 
   function startEditProperty(property: Property) {
     setEditingId(property.id);
+    setShowCreateForm(true);
     setNewOwnerId(property.owner_id);
     setNewPropId(property.client_prop_id);
     setNewName(property.name);
     setNewAddress(property.address ?? '');
     setNewCity(property.city ?? '');
+    setNewNote(property.note ?? '');
     setCreateMessage(null);
     setCreateError(null);
   }
@@ -337,16 +344,6 @@ export function PropertiesPage() {
     setExpandedId((current) => (current === propertyId ? null : propertyId));
   }
 
-  if (propertiesQuery.isLoading) return <LoadingState />;
-  if (propertiesQuery.isError) {
-    return (
-      <ErrorState
-        message="We couldn't load properties. Please try again in a moment."
-        error={propertiesQuery.error}
-      />
-    );
-  }
-
   const owners = ownersQuery.data ?? [];
   const properties = useMemo(() => {
     const rows = propertiesQuery.data ?? [];
@@ -359,9 +356,20 @@ export function PropertiesPage() {
         property.address,
         property.city,
         property.status,
+        property.note,
       ]),
     );
   }, [propertiesQuery.data, deferredSearch]);
+
+  if (propertiesQuery.isLoading) return <LoadingState />;
+  if (propertiesQuery.isError) {
+    return (
+      <ErrorState
+        message="We couldn't load properties. Please try again in a moment."
+        error={propertiesQuery.error}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -373,6 +381,22 @@ export function PropertiesPage() {
         </p>
       </div>
 
+      <div className="flex justify-end">
+        {showCreateForm ? null : (
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              resetPropertyForm();
+              setShowCreateForm(true);
+            }}
+          >
+            Add
+          </button>
+        )}
+      </div>
+
+      {showCreateForm ? (
       <section className="panel p-4 sm:p-5 space-y-3">
         <h3 className="section-title text-sm">{editingId ? 'Edit property' : 'Add a property'}</h3>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -429,6 +453,15 @@ export function PropertiesPage() {
               placeholder="City"
             />
           </label>
+          <label className="text-sm sm:col-span-2">
+            <span className="label-text">Note (optional)</span>
+            <input
+              className="field"
+              value={newNote}
+              onChange={(event) => setNewNote(event.target.value)}
+              placeholder="Note"
+            />
+          </label>
           <div className="flex items-end gap-2">
             <button
               type="button"
@@ -458,6 +491,7 @@ export function PropertiesPage() {
                   name,
                   address: newAddress.trim() || null,
                   city: newCity.trim() || null,
+                  note: newNote.trim() || null,
                 };
                 if (editingId) {
                   updateMutation.mutate({ id: editingId, payload });
@@ -474,16 +508,15 @@ export function PropertiesPage() {
                   ? 'Save property'
                   : 'Add property'}
             </button>
-            {editingId ? (
-              <button type="button" className="btn-secondary" onClick={resetPropertyForm}>
-                Cancel
-              </button>
-            ) : null}
+            <button type="button" className="btn-secondary" onClick={resetPropertyForm}>
+              Cancel
+            </button>
           </div>
         </div>
         {createMessage ? <p className="text-sm text-positive">{createMessage}</p> : null}
         {createError ? <p className="text-sm text-negative">{createError}</p> : null}
       </section>
+      ) : null}
 
       <div className="filter-panel max-w-xl md:grid-cols-1">
         <TableSearchField

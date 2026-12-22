@@ -48,6 +48,7 @@ def _property_read(
         address=prop.address,
         city=prop.city,
         status=prop.status,
+        note=prop.note,
         owner_id=prop.owner_id,
         owner_name=owner_name,
         deposit_count=deposit_count or 0,
@@ -82,6 +83,7 @@ def create_property(payload: PropertyCreate, db: Session = Depends(get_db)) -> P
         )
     address = (payload.address or "").strip() or None
     city = (payload.city or "").strip() or None
+    note = (payload.note or "").strip() or None
     prop = Property(
         owner_id=owner.id,
         client_prop_id=client_prop_id,
@@ -89,6 +91,7 @@ def create_property(payload: PropertyCreate, db: Session = Depends(get_db)) -> P
         address=address,
         city=city,
         status=payload.status,
+        note=note,
     )
     db.add(prop)
     db.commit()
@@ -174,6 +177,8 @@ def update_property(
         prop.city = (data["city"] or "").strip() or None
     if "status" in data and data["status"] is not None:
         prop.status = data["status"]
+    if "note" in data:
+        prop.note = (data["note"] or "").strip() or None
     db.commit()
     db.refresh(prop)
 

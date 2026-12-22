@@ -13,6 +13,7 @@ from app.models.expected_deposit import ExpectedDeposit
 from app.models.owner import Owner
 from app.models.property import Property
 from app.schemas import DepositCreate, DepositGap, DepositRead, DepositUpdate
+from app.services.bank_statement_origin import is_bank_statement_row, list_sort_clause
 from app.services.running_balance import compute_running_balances
 from app.services.source_file import (
     load_batch_filenames,
@@ -53,7 +54,12 @@ def deposit_to_read(
         currency=deposit.currency,
         reference=deposit.reference,
         description=deposit.description,
-        source=deposit.source,
+        source=deposit.source or "",
+        created_at=getattr(deposit, "created_at", None),
+        from_bank_statement=is_bank_statement_row(
+            source=deposit.source,
+            import_key=getattr(deposit, "import_key", None),
+        ),
         is_rental_income=bool(deposit.is_rental_income),
         is_payback=bool(getattr(deposit, "is_payback", False)),
         payback_of_expense_id=getattr(deposit, "payback_of_expense_id", None),
@@ -99,6 +105,8 @@ def list_deposits(
     page: int = 1,
     page_size: int = 50,
     include_running_balance: bool = True,
+    sort_by: str | None = None,
+    sort_dir: str | None = None,
 ) -> tuple[list[DepositRead], int]:
     page_size = min(max(page_size, 1), 2000)
     page = max(page, 1)
@@ -114,7 +122,7 @@ def list_deposits(
         .join(Property, Deposit.property_id == Property.id)
         .join(Owner, Property.owner_id == Owner.id)
         .outerjoin(BankAccount, Deposit.bank_account_id == BankAccount.id)
-        .order_by(Deposit.transaction_date.desc())
+        .order_by(list_sort_clause(Deposit, sort_by, sort_dir))
     )
     stmt = apply_deposit_list_filters(
         stmt,
@@ -379,7 +387,7 @@ def create_deposit(db: Session, payload: DepositCreate) -> DepositRead:
         currency=payload.currency,
         reference=payload.reference,
         description=payload.description,
-        source=payload.source or "manual_entry",
+        source=(payload.source or "").strip(),
         is_rental_income=bool(payload.is_rental_income) and not payload.is_payback,
     )
     from app.services.payback import apply_payback_fields
@@ -444,6 +452,8 @@ def update_deposit(db: Session, deposit_id: UUID, payload: DepositUpdate) -> Dep
     is_payback = data.pop("is_payback", None)
     payback_of_expense_id = data.pop("payback_of_expense_id", None)
 
+    if "source" in data:
+        data["source"] = (data.get("source") or "").strip()
     for key, value in data.items():
         setattr(deposit, key, value)
 

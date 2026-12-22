@@ -101,7 +101,8 @@ def create_owner(payload: OwnerCreate, db: Session = Depends(get_db)) -> OwnerSu
     ).first()
     if duplicate is not None:
         raise HTTPException(status_code=409, detail="An owner with this name already exists")
-    owner = Owner(name=name, contact_email=email, contact_phone=phone)
+    note = (payload.note or "").strip() or None
+    owner = Owner(name=name, contact_email=email, contact_phone=phone, note=note)
     db.add(owner)
     db.commit()
     db.refresh(owner)
@@ -110,6 +111,7 @@ def create_owner(payload: OwnerCreate, db: Session = Depends(get_db)) -> OwnerSu
         name=owner.name,
         contact_email=owner.contact_email,
         contact_phone=owner.contact_phone,
+        note=owner.note,
         property_count=0,
         client_prop_ids=[],
         deposit_count=0,
@@ -130,6 +132,7 @@ def _build_owner_summary(db: Session, owner: Owner) -> OwnerSummary:
         name=owner.name,
         contact_email=owner.contact_email,
         contact_phone=owner.contact_phone,
+        note=owner.note,
         property_count=len(props),
         client_prop_ids=_sorted_client_prop_ids([prop.client_prop_id for prop in props]),
         deposit_count=money.incoming_count,
@@ -168,6 +171,8 @@ def update_owner(
         owner.contact_email = (data["contact_email"] or "").strip() or None
     if "contact_phone" in data:
         owner.contact_phone = (data["contact_phone"] or "").strip() or None
+    if "note" in data:
+        owner.note = (data["note"] or "").strip() or None
     db.commit()
     db.refresh(owner)
     return _build_owner_summary(db, owner)
@@ -219,6 +224,7 @@ def list_owners(db: Session = Depends(get_db)) -> list[OwnerSummary]:
             name=owner.name,
             contact_email=owner.contact_email,
             contact_phone=owner.contact_phone,
+            note=owner.note,
             property_count=property_count or 0,
             client_prop_ids=_sorted_client_prop_ids(
                 client_prop_ids_by_owner.get(owner.id, [])
@@ -275,6 +281,7 @@ def get_owner(owner_id: UUID, db: Session = Depends(get_db)) -> OwnerDetail:
         name=owner.name,
         contact_email=owner.contact_email,
         contact_phone=owner.contact_phone,
+        note=owner.note,
         property_count=len(properties),
         client_prop_ids=_sorted_client_prop_ids(
             [prop.client_prop_id for prop in properties]

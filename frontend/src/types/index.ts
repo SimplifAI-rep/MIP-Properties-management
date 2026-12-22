@@ -7,6 +7,7 @@ export interface Owner {
   name: string;
   contact_email: string | null;
   contact_phone: string | null;
+  note?: string | null;
 }
 
 export interface OwnerSummary extends Owner {
@@ -66,6 +67,8 @@ export interface Deposit {
   reference: string | null;
   description: string | null;
   source: string;
+  created_at?: string | null;
+  from_bank_statement?: boolean;
   is_rental_income?: boolean;
   is_payback?: boolean;
   payback_of_expense_id?: string | null;
@@ -88,6 +91,7 @@ export interface Property {
   address: string | null;
   city: string | null;
   status: string;
+  note?: string | null;
   owner_id: string;
   owner_name: string;
   deposit_count: number;
@@ -211,6 +215,8 @@ export interface DepositFilters {
   review_reason?: string;
   is_rental_income?: boolean;
   include_running_balance?: boolean;
+  sort_by?: 'transaction_date' | 'created_at';
+  sort_dir?: 'asc' | 'desc';
   page?: number;
   page_size?: number;
 }
@@ -227,6 +233,8 @@ export interface Expense {
   currency: string;
   category: string;
   source: string;
+  created_at?: string | null;
+  from_bank_statement?: boolean;
   payment_method: string;
   vendor_name: string | null;
   reference: string | null;
@@ -298,6 +306,8 @@ export interface ExpenseFilters {
   paid_by_company?: boolean;
   include_running_balance?: boolean;
   deferred_only?: boolean;
+  sort_by?: 'transaction_date' | 'created_at';
+  sort_dir?: 'asc' | 'desc';
   page?: number;
   page_size?: number;
 }
@@ -308,12 +318,14 @@ export interface ExpenseCreate {
   amount: string;
   currency?: string;
   category: string;
-  source: string;
+  source?: string;
   payment_method: string;
   vendor_name?: string;
   reference?: string;
   description?: string;
   card_last4?: string | null;
+  paid_by_resident?: boolean;
+  paid_by_owner?: boolean;
 }
 
 export interface ExpenseUpdate {
@@ -329,6 +341,8 @@ export interface ExpenseUpdate {
   description?: string | null;
   notes?: string | null;
   card_last4?: string | null;
+  paid_by_resident?: boolean;
+  paid_by_owner?: boolean;
 }
 
 export interface DepositUpdate {
@@ -339,6 +353,7 @@ export interface DepositUpdate {
   currency?: string;
   reference?: string | null;
   description?: string | null;
+  source?: string;
   is_rental_income?: boolean;
   is_payback?: boolean;
   payback_of_expense_id?: string | null;

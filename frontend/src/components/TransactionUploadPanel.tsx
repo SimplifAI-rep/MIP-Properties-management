@@ -4,7 +4,6 @@ import { api } from '../api/client';
 import type { Property, TransactionDraft, UploadAnalyzeResponse } from '../types';
 import {
   EXPENSE_CATEGORIES as CATEGORIES,
-  EXPENSE_SOURCES as SOURCES,
   PAYMENT_METHODS,
 } from '../constants/expenseOptions';
 import { DateInputDMY } from './ui/DateInputDMY';
@@ -75,10 +74,7 @@ function withExpenseDefaults(draft: TransactionDraft): TransactionDraft {
   return {
     ...withAction,
     category: withAction.category == null ? 'other' : withAction.category,
-    source:
-      withAction.source == null || withAction.source === ''
-        ? 'manual_company'
-        : withAction.source,
+    source: withAction.source ?? '',
     payment_method:
       withAction.payment_method == null || withAction.payment_method === ''
         ? 'company_account'
@@ -93,7 +89,7 @@ function prepareDraftForConfirm(draft: TransactionDraft): TransactionDraft {
   return {
     ...next,
     category: (next.category ?? '').trim() || 'other',
-    source: (next.source ?? '').trim() || 'manual_company',
+    source: (next.source ?? '').trim(),
     payment_method: (next.payment_method ?? '').trim() || 'company_account',
   };
 }
@@ -859,30 +855,17 @@ export function TransactionUploadPanel({ properties, onClose }: TransactionUploa
                                       </label>
                                       <label className="text-sm min-w-0">
                                         <span className="label-text">Source</span>
-                                        <select
+                                        <input
                                           className="field"
-                                          value={draft.source ?? 'manual_company'}
+                                          value={draft.source ?? ''}
                                           disabled={ignored}
+                                          placeholder="Optional"
                                           onChange={(event) =>
                                             updateDraft(index, {
                                               source: event.target.value,
                                             })
                                           }
-                                        >
-                                          {SOURCES.map((item) => (
-                                            <option key={item} value={item}>
-                                              {label(item)}
-                                            </option>
-                                          ))}
-                                          {draft.source &&
-                                          !(SOURCES as readonly string[]).includes(
-                                            draft.source,
-                                          ) ? (
-                                            <option value={draft.source}>
-                                              {label(draft.source)}
-                                            </option>
-                                          ) : null}
-                                        </select>
+                                        />
                                       </label>
                                     </>
                                   ) : (

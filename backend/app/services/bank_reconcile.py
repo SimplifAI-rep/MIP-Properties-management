@@ -1898,7 +1898,8 @@ def apply_actions(db: Session, session: BankReconcileSession, actions: list[dict
                     description=(
                         desc or ("Bank statement payback" if is_payback else "Bank statement credit")
                     ),
-                    source="bank_statement",
+                    source="",
+                    import_key=f"bank:verify:{session.id}:credit:{asmachta or ''}:{tx_date}:{amount}",
                     source_file=session.filename,
                     bank_verified_at=now,
                     bank_asmachta=asmachta,
@@ -1926,7 +1927,8 @@ def apply_actions(db: Session, session: BankReconcileSession, actions: list[dict
                     amount=amount,
                     currency="ILS",
                     category="bank_transfer",
-                    source="bank_statement",
+                    source="",
+                    import_key=f"bank:verify:{session.id}:debit:{asmachta or ''}:{tx_date}:{amount}",
                     source_file=session.filename,
                     payment_method="bank_transfer",
                     reference=asmachta,

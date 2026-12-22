@@ -664,7 +664,7 @@ def apply_actions(db: Session, session: CcReconcileSession, actions: list[dict])
                 amount=amount,
                 currency="ILS",
                 category=(merchant[:255] if merchant else "credit_card"),
-                source="credit_card",
+                source="",
                 source_file=session.filename,
                 payment_method="credit_card",
                 vendor_name=merchant,

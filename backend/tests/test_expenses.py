@@ -156,3 +156,74 @@ def test_expense_summary_with_date_filter(client):
     assert body["expense_count"] == 0
     assert Decimal(body["total_amount"]) == 0
     assert all_time["expense_count"] >= body["expense_count"]
+
+
+def test_create_expense_allows_empty_source_and_returns_created_at(client):
+    response = client.post(
+        "/api/v1/expenses",
+        json={
+            "property_id": str(PROPERTY_ROTHSCHILD_ID),
+            "transaction_date": "2026-04-02",
+            "amount": "25.00",
+            "category": "maintenance",
+            "source": "",
+            "payment_method": "company_account",
+        },
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["source"] == ""
+    assert body["created_at"]
+
+    listed = client.get(
+        "/api/v1/expenses",
+        params={"sort_by": "created_at", "sort_dir": "asc"},
+    )
+    assert listed.status_code == 200
+    assert listed.json()["items"][0]["created_at"]
+
+
+def test_create_expense_he_she_paid_and_check(client):
+    he_she = client.post(
+        "/api/v1/expenses",
+        json={
+            "property_id": str(PROPERTY_ROTHSCHILD_ID),
+            "transaction_date": "2026-04-03",
+            "amount": "40.00",
+            "category": "maintenance",
+            "source": "",
+            "payment_method": "owner_personal",
+            "paid_by_resident": True,
+        },
+    )
+    assert he_she.status_code == 201, he_she.text
+    he_she_body = he_she.json()
+    assert he_she_body["paid_by_resident"] is True
+    assert he_she_body["payment_method"] == "owner_personal"
+
+    check = client.post(
+        "/api/v1/expenses",
+        json={
+            "property_id": str(PROPERTY_ROTHSCHILD_ID),
+            "transaction_date": "2026-04-04",
+            "amount": "55.00",
+            "category": "maintenance",
+            "source": "",
+            "payment_method": "check",
+        },
+    )
+    assert check.status_code == 201, check.text
+    check_body = check.json()
+    assert check_body["payment_method"] == "check"
+    assert check_body["paid_by_resident"] is False
+
+    updated = client.patch(
+        f"/api/v1/expenses/{check_body['id']}",
+        json={
+            "payment_method": "owner_personal",
+            "paid_by_resident": True,
+            "paid_by_owner": False,
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["paid_by_resident"] is True

@@ -898,7 +898,7 @@ class ClientDataImportService:
                     description=description if desc_parts else (
                         "Rental income" if is_rental else "Owner inflow / prepaid"
                     ),
-                    source="rental_income" if is_rental else "management_ledger",
+                    source="",
                     is_rental_income=is_rental,
                     import_key=import_key,
                     source_file=MANAGEMENT_FILE,
@@ -952,17 +952,17 @@ class ClientDataImportService:
             ledger_column = None
             if amount is None and store_amount == nearly_cc_amount and nearly_cc_amount is not None:
                 ledger_column = "nearly_cc"
-                source, payment_method = "credit_card", "credit_card"
+                source, payment_method = "", "credit_card"
             elif amount is None and store_amount == cash_amount and cash_amount is not None:
                 ledger_column = "cash"
-                source, payment_method = "management_ledger", "cash"
+                source, payment_method = "", "cash"
             elif amount is None and store_amount == other_amount and other_amount is not None:
                 ledger_column = "other"
-                source, payment_method = "management_ledger", "company_account"
+                source, payment_method = "", "company_account"
             if paid_by_resident or paid_by_owner:
-                source, payment_method = "manual_owner", "owner_personal"
+                source, payment_method = "", "owner_personal"
             elif paid_by_company:
-                source, payment_method = "manual_company", "company_account"
+                source, payment_method = "", "company_account"
 
             import_key = _mgmt_import_key(
                 sheet_slug=sheet_slug,
@@ -999,7 +999,7 @@ class ClientDataImportService:
                     amount=store_amount,
                     currency=self.settings.default_currency,
                     category=category,
-                    source=source,
+                    source="",
                     payment_method=payment_method,
                     vendor_name=vendor,
                     reference=method_ref or receipt,
@@ -2069,7 +2069,7 @@ class ClientDataImportService:
                 add_expense(
                     key_kind="expense",
                     exp_amount=amount,
-                    exp_source=source,
+                    exp_source="",
                     exp_method=payment_method,
                 )
 
@@ -2078,7 +2078,7 @@ class ClientDataImportService:
                 add_expense(
                     key_kind="mip",
                     exp_amount=mip_paid_amount,
-                    exp_source="manual_company",
+                    exp_source="",
                     exp_method="company_account",
                     paid_by_company=True,
                     count_key="paid_by_company",
@@ -2089,7 +2089,7 @@ class ClientDataImportService:
                 add_expense(
                     key_kind="resident",
                     exp_amount=resident_paid_amount,
-                    exp_source="manual_owner",
+                    exp_source="",
                     exp_method="owner_personal",
                     paid_by_resident=True,
                     count_key="resident_paid",
@@ -2100,7 +2100,7 @@ class ClientDataImportService:
                 add_expense(
                     key_kind="owner",
                     exp_amount=owner_paid_amount,
-                    exp_source="manual_owner",
+                    exp_source="",
                     exp_method="owner_personal",
                     paid_by_owner=True,
                     ledger_column="owner_paid",
@@ -2112,7 +2112,7 @@ class ClientDataImportService:
                 add_expense(
                     key_kind="nearlycc",
                     exp_amount=nearly_cc_amount,
-                    exp_source="credit_card",
+                    exp_source="",
                     exp_method="credit_card",
                     ledger_column="nearly_cc",
                     count_key="nearly_cc",
@@ -2122,7 +2122,7 @@ class ClientDataImportService:
                 add_expense(
                     key_kind="cash",
                     exp_amount=cash_amount,
-                    exp_source="management_ledger",
+                    exp_source="",
                     exp_method="cash",
                     ledger_column="cash",
                     count_key="cash",
@@ -2132,7 +2132,7 @@ class ClientDataImportService:
                 add_expense(
                     key_kind="other",
                     exp_amount=other_amount,
-                    exp_source="management_ledger",
+                    exp_source="",
                     exp_method="company_account",
                     ledger_column="other",
                     count_key="other",
@@ -2158,7 +2158,7 @@ class ClientDataImportService:
                             currency=self.settings.default_currency,
                             reference=receipt or method_ref,
                             description=section if section else "Owner inflow / prepaid",
-                            source="management_ledger",
+                            source="",
                             is_rental_income=False,
                             import_key=import_key,
                             source_file=MANAGEMENT_FILE,
@@ -2204,7 +2204,7 @@ class ClientDataImportService:
                             currency=self.settings.default_currency,
                             reference=receipt or method_ref,
                             description=description if desc_parts else "Rental income",
-                            source="rental_income",
+                            source="",
                             is_rental_income=True,
                             import_key=import_key,
                             source_file=MANAGEMENT_FILE,
@@ -2365,7 +2365,7 @@ class ClientDataImportService:
                                 currency=self.settings.default_currency,
                                 reference=ref,
                                 description=full_desc,
-                                source="bank_statement",
+                                source="",
                                 import_key=import_key,
                                 source_file=BANK_FILE,
                             )
@@ -2397,7 +2397,7 @@ class ClientDataImportService:
                                 amount=debit,
                                 currency=self.settings.default_currency,
                                 category=desc or "bank_transfer",
-                                source="bank_statement",
+                                source="",
                                 payment_method="bank_transfer",
                                 vendor_name=None,
                                 reference=ref,
@@ -2545,7 +2545,7 @@ class ClientDataImportService:
                                     currency=self.settings.default_currency,
                                     reference=None,
                                     description=merchant,
-                                    source="credit_card",
+                                    source="",
                                     import_key=import_key,
                                     source_file=filename,
                                 )
@@ -2579,7 +2579,7 @@ class ClientDataImportService:
                                 amount=amount,
                                 currency=self.settings.default_currency,
                                 category=merchant[:255],
-                                source="credit_card",
+                                source="",
                                 payment_method="credit_card",
                                 vendor_name=merchant,
                                 description=merchant,

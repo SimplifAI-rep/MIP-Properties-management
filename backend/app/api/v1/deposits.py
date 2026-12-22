@@ -52,6 +52,8 @@ def get_deposits(
     review_reason: str | None = None,
     is_rental_income: bool | None = None,
     include_running_balance: bool = Query(True),
+    sort_by: str | None = Query(None, pattern="^(transaction_date|created_at)$"),
+    sort_dir: str | None = Query(None, pattern="^(asc|desc)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=2000),
     db: Session = Depends(get_db),
@@ -76,6 +78,8 @@ def get_deposits(
         page=page,
         page_size=page_size,
         include_running_balance=include_running_balance,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
     )
     return DepositListResponse(
         items=items, total=total, page=page, page_size=page_size

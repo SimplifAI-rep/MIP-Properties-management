@@ -10,6 +10,7 @@ from app.models.expense import Expense
 from app.models.owner import Owner
 from app.models.property import Property
 from app.schemas import ExpenseCategoryTotal, ExpenseCreate, ExpenseRead, ExpenseUpdate
+from app.services.bank_statement_origin import is_bank_statement_row, list_sort_clause
 from app.services.running_balance import compute_running_balances
 from app.services.source_file import load_upload_filenames, resolve_source_file
 from app.services.holding import (
@@ -45,7 +46,12 @@ def expense_to_read(
         amount=expense.amount,
         currency=expense.currency,
         category=expense.category,
-        source=expense.source,
+        source=expense.source or "",
+        created_at=getattr(expense, "created_at", None),
+        from_bank_statement=is_bank_statement_row(
+            source=expense.source,
+            import_key=getattr(expense, "import_key", None),
+        ),
         payment_method=expense.payment_method,
         vendor_name=expense.vendor_name,
         reference=expense.reference,
@@ -89,8 +95,6 @@ def _validate_expense_enums(
     """Validate required fields are non-empty. Preferred enums are optional."""
     if not category or not str(category).strip():
         raise HTTPException(status_code=400, detail="category is required")
-    if not source or not str(source).strip():
-        raise HTTPException(status_code=400, detail="source is required")
     if not payment_method or not str(payment_method).strip():
         raise HTTPException(status_code=400, detail="payment_method is required")
 
@@ -125,6 +129,8 @@ def list_expenses(
     page: int = 1,
     page_size: int = 50,
     include_running_balance: bool = True,
+    sort_by: str | None = None,
+    sort_dir: str | None = None,
 ) -> tuple[list[ExpenseRead], int]:
     page_size = min(max(page_size, 1), 2000)
     page = max(page, 1)
@@ -139,7 +145,7 @@ def list_expenses(
             Expense.cc_deferred_until.asc(), Expense.transaction_date.desc()
         )
     else:
-        stmt = stmt.order_by(Expense.transaction_date.desc())
+        stmt = stmt.order_by(list_sort_clause(Expense, sort_by, sort_dir))
     stmt = apply_expense_list_filters(
         stmt,
         property_id=property_id,
@@ -228,13 +234,21 @@ def create_expense(db: Session, payload: ExpenseCreate) -> ExpenseRead:
         amount=payload.amount,
         currency=payload.currency,
         category=payload.category,
-        source=payload.source,
+        source=(payload.source or "").strip(),
         payment_method=payload.payment_method,
         vendor_name=payload.vendor_name,
         reference=payload.reference,
         description=payload.description,
         card_last4=last4,
-        ledger_column="cash" if payload.payment_method == "cash" else None,
+        ledger_column=(
+            "cash"
+            if payload.payment_method == "cash"
+            else "owner_paid"
+            if payload.paid_by_owner
+            else None
+        ),
+        paid_by_resident=bool(payload.paid_by_resident),
+        paid_by_owner=bool(payload.paid_by_owner),
     )
     db.add(expense)
     db.commit()
@@ -280,6 +294,8 @@ def update_expense(db: Session, expense_id: UUID, payload: ExpenseUpdate) -> Exp
     if not owner:
         raise HTTPException(status_code=404, detail="Owner not found")
 
+    if "source" in data:
+        data["source"] = (data.get("source") or "").strip()
     for key, value in data.items():
         setattr(expense, key, value)
 
@@ -293,6 +309,10 @@ def update_expense(db: Session, expense_id: UUID, payload: ExpenseUpdate) -> Exp
     if expense.payment_method == "cash":
         expense.ledger_column = "cash"
     elif expense.ledger_column == "cash":
+        expense.ledger_column = None
+    if expense.paid_by_owner:
+        expense.ledger_column = "owner_paid"
+    elif expense.ledger_column == "owner_paid":
         expense.ledger_column = None
 
     # Keep description in sync when section/notes style updates are sent

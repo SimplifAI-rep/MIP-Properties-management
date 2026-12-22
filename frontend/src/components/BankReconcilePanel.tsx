@@ -136,6 +136,8 @@ export function BankReconcilePanel() {
   const [editNotes, setEditNotes] = useState('');
   const [editPaymentMethod, setEditPaymentMethod] = useState('bank_transfer');
   const [editCardLast4, setEditCardLast4] = useState<string | null>(null);
+  const [editPaidByResident, setEditPaidByResident] = useState(false);
+  const [editPaidByOwner, setEditPaidByOwner] = useState(false);
   const [editIsPayback, setEditIsPayback] = useState(false);
   const [editPaybackExpenseId, setEditPaybackExpenseId] = useState('');
   const [createOwnerId, setCreateOwnerId] = useState('');
@@ -440,6 +442,8 @@ export function BankReconcilePanel() {
         description: notes ? `${section} | ${notes}` : section,
         payment_method: editPaymentMethod || 'bank_transfer',
         card_last4: editPaymentMethod === 'credit_card' ? editCardLast4 : null,
+        paid_by_resident: editPaidByResident,
+        paid_by_owner: editPaidByOwner,
         source:
           editPaymentMethod === 'credit_card' ? 'credit_card' : 'bank_statement',
       });
@@ -556,6 +560,8 @@ export function BankReconcilePanel() {
     setEditNotes(row.notes ?? '');
     setEditPaymentMethod(row.payment_method || 'bank_transfer');
     setEditCardLast4(row.card_last4 ?? null);
+    setEditPaidByResident(Boolean(row.paid_by_resident));
+    setEditPaidByOwner(Boolean(row.paid_by_owner));
     setEditIsPayback(Boolean(row.is_payback));
     setEditPaybackExpenseId(row.payback_of_expense_id ?? '');
   }
@@ -799,11 +805,16 @@ export function BankReconcilePanel() {
                       <span className="label-text">Paid with</span>
                       <PaidWithSelect
                         cards={cardsQuery.data ?? []}
+                        expenseOptions
                         paymentMethod={editPaymentMethod}
                         cardLast4={editCardLast4}
+                        paidByResident={editPaidByResident}
+                        paidByOwner={editPaidByOwner}
                         onChange={(next) => {
                           setEditPaymentMethod(next.payment_method);
                           setEditCardLast4(next.card_last4);
+                          setEditPaidByResident(Boolean(next.paid_by_resident));
+                          setEditPaidByOwner(Boolean(next.paid_by_owner));
                         }}
                       />
                     </label>

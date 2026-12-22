@@ -279,7 +279,7 @@ def record_awaiting_return(db: Session, expense: Expense) -> Deposit:
         transaction_date=expense.transaction_date or date.today(),
         amount=expense.amount,
         currency=expense.currency or "ILS",
-        source="manual_entry",
+        source="",
         description=f"Buffer return — {label}",
         is_rental_income=False,
     )

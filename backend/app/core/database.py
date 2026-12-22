@@ -40,6 +40,7 @@ def init_db() -> None:
     _ensure_sqlite_source_file_columns()
     _ensure_sqlite_incomplete_transaction_support()
     _ensure_sqlite_bank_reconcile_columns()
+    _ensure_sqlite_note_columns()
     _ensure_sqlite_indexes()
     _ensure_expense_amount_allows_refunds()
     _backfill_transaction_refs_and_settings()
@@ -400,6 +401,21 @@ def _ensure_sqlite_bank_reconcile_columns() -> None:
                     "ALTER TABLE bank_reconcile_sessions "
                     "ADD COLUMN bank_account_id CHAR(36)"
                 )
+
+def _ensure_sqlite_note_columns() -> None:
+    """Add optional owner/property notes on existing SQLite databases."""
+    settings = get_settings()
+    if not settings.database_url.startswith("sqlite"):
+        return
+    with engine.begin() as conn:
+        for table in ("owners", "properties"):
+            rows = conn.exec_driver_sql(f"PRAGMA table_info({table})").fetchall()
+            if not rows:
+                continue
+            existing = {row[1] for row in rows}
+            if "note" not in existing:
+                conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN note TEXT")
+
 
 def _backfill_transaction_refs_and_settings() -> None:
     """Backfill missing refs and ensure company bank settings row exists."""

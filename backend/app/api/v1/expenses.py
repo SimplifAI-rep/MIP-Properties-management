@@ -60,6 +60,8 @@ def get_expenses(
     paid_by_company: bool | None = None,
     include_running_balance: bool = Query(True),
     deferred_only: bool = False,
+    sort_by: str | None = Query(None, pattern="^(transaction_date|created_at)$"),
+    sort_dir: str | None = Query(None, pattern="^(asc|desc)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=2000),
     db: Session = Depends(get_db),
@@ -91,6 +93,8 @@ def get_expenses(
         page=page,
         page_size=page_size,
         include_running_balance=include_running_balance,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
     )
     return ExpenseListResponse(
         items=items, total=total, page=page, page_size=page_size

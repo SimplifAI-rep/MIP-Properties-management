@@ -46,6 +46,7 @@ PAYMENT_METHODS = (
     "owner_personal",
     "company_account",
     "cash",
+    "check",
 )
 
 
@@ -83,7 +84,7 @@ class Expense(Base, TimestampMixin):
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="ILS")
     # Free-text allowed (client Section values); preferred enums above for UI filters
     category: Mapped[str] = mapped_column(String(255), nullable=False)
-    source: Mapped[str] = mapped_column(String(50), nullable=False)
+    source: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     payment_method: Mapped[str] = mapped_column(String(50), nullable=False)
     vendor_name: Mapped[str | None] = mapped_column(String(255))
     reference: Mapped[str | None] = mapped_column(String(100))

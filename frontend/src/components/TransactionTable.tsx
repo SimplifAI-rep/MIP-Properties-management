@@ -12,6 +12,8 @@ import {
   isUploadReceiptRef,
   transactionAmountParts,
   transactionRowClassName,
+  type TransactionSortDir,
+  type TransactionSortKey,
 } from '../utils/transactionView';
 
 function TransactionAmountText({ row }: { row: Transaction }) {
@@ -264,15 +266,56 @@ function ReceiptCell({ row }: { row: Transaction }) {
   );
 }
 
+function SortHeader({
+  label,
+  sortKey,
+  activeKey,
+  direction,
+  onSort,
+}: {
+  label: string;
+  sortKey: TransactionSortKey;
+  activeKey?: TransactionSortKey;
+  direction?: TransactionSortDir;
+  onSort?: (key: TransactionSortKey) => void;
+}) {
+  if (!onSort) {
+    return <th className="px-2 py-3 font-medium">{label}</th>;
+  }
+  const active = activeKey === sortKey;
+  const triangle = active ? (direction === 'asc' ? '▲' : '▼') : '▽';
+  return (
+    <th className="px-2 py-3 font-medium">
+      <button
+        type="button"
+        className="inline-flex items-center gap-1"
+        onClick={() => onSort(sortKey)}
+        aria-label={`Sort by ${label}`}
+      >
+        {label}
+        <span aria-hidden="true" className="text-[10px] leading-none">
+          {triangle}
+        </span>
+      </button>
+    </th>
+  );
+}
+
 export function TransactionTableHeader({
   showActions = true,
   showBalance = true,
   sticky = false,
+  sortKey,
+  sortDir,
+  onSort,
 }: {
   showActions?: boolean;
   /** Off for views without a running balance (e.g. a finished verification period). */
   showBalance?: boolean;
   sticky?: boolean;
+  sortKey?: TransactionSortKey;
+  sortDir?: TransactionSortDir;
+  onSort?: (key: TransactionSortKey) => void;
 }) {
   return (
     <thead className={`table-head${sticky ? ' sticky top-0 z-10' : ''}`}>
@@ -288,7 +331,20 @@ export function TransactionTableHeader({
         <th className="px-2 py-3 font-medium">
           <Tooltip content="Excel Prop ID.">Prop ID</Tooltip>
         </th>
-        <th className="px-2 py-3 font-medium">Date</th>
+        <SortHeader
+          label="Date"
+          sortKey="transaction_date"
+          activeKey={sortKey}
+          direction={sortDir}
+          onSort={onSort}
+        />
+        <SortHeader
+          label="Created"
+          sortKey="created_at"
+          activeKey={sortKey}
+          direction={sortDir}
+          onSort={onSort}
+        />
         <th className="px-2 py-3 font-medium">
           <Tooltip content="Excel Section.">Section</Tooltip>
         </th>
@@ -311,9 +367,6 @@ export function TransactionTableHeader({
         <th className="px-2 py-3 font-medium">Property</th>
         <th className="px-2 py-3 font-medium">Owner</th>
         <th className="px-2 py-3 font-medium">
-          <Tooltip content="File this row was imported from.">Source file</Tooltip>
-        </th>
-        <th className="px-2 py-3 font-medium">
           <Tooltip content="Linked files (receipt, invoice, photo).">Files</Tooltip>
         </th>
         {showActions ? <th className="px-2 py-3 font-medium">Actions</th> : null}
@@ -335,17 +388,17 @@ export function TransactionTableColgroup({
   return (
     <colgroup>
       <col className="w-[8%]" />
-      <col className="w-[10%]" />
-      <col className="w-[5%]" />
-      <col className="w-[7%]" />
-      <col className="w-[7%]" />
       <col className="w-[9%]" />
+      <col className="w-[5%]" />
+      <col className="w-[9%]" />
+      <col className="w-[9%]" />
+      <col className="w-[12%]" />
+      <col className="w-[8%]" />
       <col className="w-[7%]" />
       {showBalance ? <col className="w-[7%]" /> : null}
       <col className="w-[7%]" />
+      <col className="w-[9%]" />
       <col className="w-[8%]" />
-      <col className="w-[7%]" />
-      <col className="w-[6%]" />
       <col className="w-[5%]" />
       {showActions ? <col className={actionsColWidth} /> : null}
     </colgroup>
@@ -382,7 +435,7 @@ export function TransactionDisplayCells({
       >
         {row.client_prop_id}
       </td>
-      <td className="px-2 py-3 truncate">
+      <td className="whitespace-nowrap px-2 py-3">
         {row.transaction_date ? (
           formatDate(row.transaction_date)
         ) : row.needs_review ? (
@@ -391,9 +444,10 @@ export function TransactionDisplayCells({
           '—'
         )}
       </td>
-      <td className="px-2 py-3 truncate" title={row.section || undefined}>
-        {row.section}
+      <td className="whitespace-nowrap px-2 py-3">
+        {row.created_at ? formatDate(row.created_at) : '—'}
       </td>
+      <td className="whitespace-normal break-words overflow-visible px-2 py-3">{row.section}</td>
       <td className="px-2 py-3 muted-text truncate" title={row.notes || undefined}>
         {row.notes || '—'}
       </td>
@@ -428,12 +482,6 @@ export function TransactionDisplayCells({
       <td className="px-2 py-3 truncate" title={row.owner_name}>
         {row.owner_name}
       </td>
-      <td
-        className="px-2 py-3 text-xs muted-text truncate"
-        title={row.source_file ?? undefined}
-      >
-        {row.source_file || '—'}
-      </td>
       <td className="px-2 py-3">
         <ReceiptCell row={row} />
       </td>
@@ -452,6 +500,9 @@ export interface TransactionTableProps {
   showBalance?: boolean;
   /** Keeps the header visible when the wrapper scrolls. */
   stickyHeader?: boolean;
+  sortKey?: TransactionSortKey;
+  sortDir?: TransactionSortDir;
+  onSort?: (key: TransactionSortKey) => void;
   /** Widen the Actions column when it holds text buttons instead of icons. */
   actionsColWidth?: string;
   renderActions?: (row: Transaction) => ReactNode;
@@ -465,6 +516,9 @@ export function TransactionTable({
   showActions = true,
   showBalance = true,
   stickyHeader = false,
+  sortKey,
+  sortDir,
+  onSort,
   actionsColWidth,
   renderActions,
   className,
@@ -485,6 +539,9 @@ export function TransactionTable({
           showActions={showActions}
           showBalance={showBalance}
           sticky={stickyHeader}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSort={onSort}
         />
         <tbody>
           {rows.map((row) => (

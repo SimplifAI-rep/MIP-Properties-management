@@ -26,6 +26,7 @@ class Property(Base, TimestampMixin):
     address: Mapped[str | None] = mapped_column(Text)
     city: Mapped[str | None] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="active")
+    note: Mapped[str | None] = mapped_column(Text)
 
     owner: Mapped["Owner"] = relationship(back_populates="properties")
     bank_accounts: Mapped[list["BankAccount"]] = relationship(

@@ -290,6 +290,7 @@ export const api = {
     name: string;
     contact_email?: string | null;
     contact_phone?: string | null;
+    note?: string | null;
   }) =>
     request<OwnerSummary>('/owners', {
       method: 'POST',
@@ -301,6 +302,7 @@ export const api = {
       name?: string;
       contact_email?: string | null;
       contact_phone?: string | null;
+      note?: string | null;
     },
   ) =>
     request<OwnerSummary>(`/owners/${id}`, {
@@ -316,6 +318,7 @@ export const api = {
     address?: string | null;
     city?: string | null;
     status?: 'active' | 'inactive';
+    note?: string | null;
   }) =>
     request<Property>('/properties', {
       method: 'POST',
@@ -330,6 +333,7 @@ export const api = {
       address?: string | null;
       city?: string | null;
       status?: 'active' | 'inactive';
+      note?: string | null;
     },
   ) =>
     request<Property>(`/properties/${id}`, {
@@ -361,6 +365,8 @@ export const api = {
         is_rental_income: filters.is_rental_income,
         include_running_balance:
           filters.include_running_balance === false ? false : undefined,
+        sort_by: filters.sort_by,
+        sort_dir: filters.sort_dir,
         page: filters.page,
         page_size: filters.page_size,
       })}`,
@@ -463,6 +469,8 @@ export const api = {
         include_running_balance:
           filters.include_running_balance === false ? false : undefined,
         deferred_only: filters.deferred_only ? true : undefined,
+        sort_by: filters.sort_by,
+        sort_dir: filters.sort_dir,
         page: filters.page,
         page_size: filters.page_size,
       })}`,
@@ -537,7 +545,7 @@ export const api = {
       currency: payload.currency ?? 'ILS',
       reference: payload.vendor_name?.trim() || payload.reference || null,
       description: notes ? `${section} | ${notes}` : section,
-      source: payload.source || 'manual_entry',
+      source: (payload.source ?? '').trim(),
       is_rental_income: Boolean(payload.is_rental_income) && !payload.is_payback,
       is_payback: Boolean(payload.is_payback),
       payback_of_expense_id: payload.payback_of_expense_id || null,

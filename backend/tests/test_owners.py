@@ -125,6 +125,24 @@ def test_create_owner_and_property(client):
     assert body["name"] == "New house"
     assert body["status"] == "active"
 
+    noted = client.post(
+        "/api/v1/owners",
+        json={"name": "Noted Client", "note": "Call after 5"},
+    )
+    assert noted.status_code == 201, noted.text
+    assert noted.json()["note"] == "Call after 5"
+    noted_property = client.post(
+        "/api/v1/properties",
+        json={
+            "owner_id": noted.json()["id"],
+            "client_prop_id": "N1",
+            "name": "Noted house",
+            "note": "Gate code 12",
+        },
+    )
+    assert noted_property.status_code == 201, noted_property.text
+    assert noted_property.json()["note"] == "Gate code 12"
+
     clash = client.post(
         "/api/v1/properties",
         json={

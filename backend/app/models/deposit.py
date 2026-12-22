@@ -53,7 +53,7 @@ class Deposit(Base, TimestampMixin):
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="ILS")
     reference: Mapped[str | None] = mapped_column(String(100))
     description: Mapped[str | None] = mapped_column(Text)
-    source: Mapped[str] = mapped_column(String(50), nullable=False, default="excel_import")
+    source: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     import_batch_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("import_batches.id")
     )

@@ -10,12 +10,14 @@ class OwnerCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     contact_email: str | None = Field(default=None, max_length=255)
     contact_phone: str | None = Field(default=None, max_length=50)
+    note: str | None = None
 
 
 class OwnerUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     contact_email: str | None = Field(default=None, max_length=255)
     contact_phone: str | None = Field(default=None, max_length=50)
+    note: str | None = None
 
 
 class OwnerRead(BaseModel):
@@ -25,6 +27,7 @@ class OwnerRead(BaseModel):
     name: str
     contact_email: str | None = None
     contact_phone: str | None = None
+    note: str | None = None
 
 
 class OwnerSummary(OwnerRead):
@@ -96,7 +99,9 @@ class DepositRead(BaseModel):
     currency: str
     reference: str | None = None
     description: str | None = None
-    source: str
+    source: str = ""
+    created_at: datetime | None = None
+    from_bank_statement: bool = False
     is_rental_income: bool = False
     is_payback: bool = False
     payback_of_expense_id: UUID | None = None
@@ -121,6 +126,7 @@ class PropertyRead(BaseModel):
     address: str | None = None
     city: str | None = None
     status: str
+    note: str | None = None
     owner_id: UUID
     owner_name: str
     deposit_count: int = 0
@@ -145,6 +151,7 @@ class PropertyCreate(BaseModel):
     address: str | None = None
     city: str | None = Field(default=None, max_length=100)
     status: Literal["active", "inactive"] = "active"
+    note: str | None = None
 
 
 class PropertyUpdate(BaseModel):
@@ -154,6 +161,7 @@ class PropertyUpdate(BaseModel):
     address: str | None = None
     city: str | None = Field(default=None, max_length=100)
     status: Literal["active", "inactive"] | None = None
+    note: str | None = None
 
 
 class DepositListResponse(BaseModel):
@@ -189,7 +197,7 @@ class DepositCreate(BaseModel):
     currency: str = "ILS"
     reference: str | None = None
     description: str | None = None
-    source: str = "manual_entry"
+    source: str = ""
     is_rental_income: bool = False
     is_payback: bool = False
     payback_of_expense_id: UUID | None = None
@@ -358,6 +366,7 @@ class TransactionRead(BaseModel):
     company: str | None = None
     payment_method: str | None = None
     source: str | None = None
+    created_at: datetime | None = None
     receipt_ref: str | None = None
     attachments: list[AttachmentRead] = Field(default_factory=list)
     source_file: str | None = None
@@ -395,7 +404,9 @@ class ExpenseRead(BaseModel):
     amount: Decimal
     currency: str
     category: str
-    source: str
+    source: str = ""
+    created_at: datetime | None = None
+    from_bank_statement: bool = False
     payment_method: str
     vendor_name: str | None = None
     reference: str | None = None
@@ -434,12 +445,14 @@ class ExpenseCreate(BaseModel):
     amount: Decimal = Field(gt=0)
     currency: str = "ILS"
     category: str
-    source: str
+    source: str = ""
     payment_method: str
     vendor_name: str | None = None
     reference: str | None = None
     description: str | None = None
     card_last4: str | None = None
+    paid_by_resident: bool = False
+    paid_by_owner: bool = False
 
 
 class ExpenseUpdate(BaseModel):
@@ -456,6 +469,8 @@ class ExpenseUpdate(BaseModel):
     description: str | None = None
     notes: str | None = None
     card_last4: str | None = None
+    paid_by_resident: bool | None = None
+    paid_by_owner: bool | None = None
 
 
 class ExpenseListResponse(BaseModel):

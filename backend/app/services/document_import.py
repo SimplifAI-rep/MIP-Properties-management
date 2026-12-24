@@ -336,7 +336,7 @@ class DocumentImportService:
                 warnings.append(
                     FieldWarning(
                         field="amount",
-                        message="Possible duplicate deposit already in the system.",
+                        message="Possible duplicate advance already in the system.",
                         severity="warning",
                     )
                 )
@@ -1251,7 +1251,7 @@ class DocumentImportService:
             (draft.import_key or "").startswith(("bank:", "cc:"))
             or draft.source in {"bank_statement", "credit_card"}
         ):
-            raise HTTPException(status_code=400, detail="bank_account_id is required for deposits")
+            raise HTTPException(status_code=400, detail="bank_account_id is required for advances")
 
         force_create = draft.is_duplicate and draft.user_action == "add"
         if bank_account_id and not force_create:
@@ -1279,6 +1279,7 @@ class DocumentImportService:
             reference=draft.reference,
             description=self._readable_notes(draft.description),
             source=(draft.source or "").strip(),
+            invoice_number=(draft.reference or "").strip() or None,
             receipt_ref=str(document.id),
             source_file=document.filename,
             import_key=import_key,
@@ -1322,6 +1323,7 @@ class DocumentImportService:
             vendor_name=draft.vendor_name,
             reference=draft.reference,
             description=self._readable_notes(draft.description),
+            invoice_number=(draft.reference or "").strip() or None,
             receipt_ref=str(document.id),
             source_file=document.filename,
             import_key=import_key,

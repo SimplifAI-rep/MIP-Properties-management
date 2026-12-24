@@ -73,6 +73,7 @@ export interface Deposit {
   is_payback?: boolean;
   payback_of_expense_id?: string | null;
   receipt_ref?: string | null;
+  invoice_number?: string | null;
   attachments?: Attachment[];
   source_file?: string | null;
   balance_after?: string | null;
@@ -241,6 +242,7 @@ export interface Expense {
   description: string | null;
   notes?: string | null;
   receipt_ref?: string | null;
+  invoice_number?: string | null;
   attachments?: Attachment[];
   source_file?: string | null;
   balance_after?: string | null;
@@ -323,6 +325,7 @@ export interface ExpenseCreate {
   vendor_name?: string;
   reference?: string;
   description?: string;
+  invoice_number?: string;
   card_last4?: string | null;
   paid_by_resident?: boolean;
   paid_by_owner?: boolean;
@@ -340,6 +343,7 @@ export interface ExpenseUpdate {
   reference?: string | null;
   description?: string | null;
   notes?: string | null;
+  invoice_number?: string | null;
   card_last4?: string | null;
   paid_by_resident?: boolean;
   paid_by_owner?: boolean;
@@ -354,6 +358,7 @@ export interface DepositUpdate {
   reference?: string | null;
   description?: string | null;
   source?: string;
+  invoice_number?: string | null;
   is_rental_income?: boolean;
   is_payback?: boolean;
   payback_of_expense_id?: string | null;
@@ -498,6 +503,7 @@ export interface DepositCreate {
   reference?: string;
   description?: string;
   source?: string;
+  invoice_number?: string;
   is_rental_income?: boolean;
   is_payback?: boolean;
   payback_of_expense_id?: string | null;

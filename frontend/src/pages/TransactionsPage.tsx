@@ -84,12 +84,31 @@ interface TransactionEditForm {
   paid_by_resident: boolean;
   paid_by_owner: boolean;
   source: string;
+  invoice_number: string;
   is_rental_income: boolean;
   is_payback: boolean;
   payback_of_expense_id: string | null;
 }
 
 const PAGE_SIZE = 50;
+
+function TrashIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <path
+        fillRule="evenodd"
+        d="M8.75 1A2.75 2.75 0 0 0 6 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 1 0 .23 1.482l.149-.022.841 10.518A2.75 2.75 0 0 0 7.596 19h4.807a2.75 2.75 0 0 0 2.742-2.53l.841-10.52.149.023a.75.75 0 0 0 .23-1.482A41.03 41.03 0 0 0 14 4.193V3.75A2.75 2.75 0 0 0 11.25 1h-2.5ZM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4ZM8.58 7.72a.75.75 0 0 0-1.5.06l.3 7.5a.75.75 0 1 0 1.5-.06l-.3-7.5Zm4.34.06a.75.75 0 1 0-1.5-.06l-.3 7.5a.75.75 0 1 0 1.5.06l.3-7.5Z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
 
 function makeEmptyForm(): ExpenseCreate {
   return {
@@ -98,6 +117,7 @@ function makeEmptyForm(): ExpenseCreate {
     amount: '',
     category: '',
     source: '',
+    invoice_number: '',
     payment_method: 'company_account',
     card_last4: null,
     paid_by_resident: false,
@@ -116,6 +136,7 @@ function makeEmptyDepositForm(): DepositCreate {
     category: '',
   payment_method: 'company_account',
     source: '',
+    invoice_number: '',
     vendor_name: '',
   description: '',
     is_rental_income: false,
@@ -143,6 +164,7 @@ function rowToEditForm(row: Transaction, ownerId = ''): TransactionEditForm {
     paid_by_resident: Boolean(row.paid_by_resident),
     paid_by_owner: Boolean(row.paid_by_owner),
     source: row.source || '',
+    invoice_number: row.invoice_number || '',
     is_rental_income: Boolean(row.is_rental_income),
     is_payback: Boolean(row.is_payback),
     payback_of_expense_id: row.payback_of_expense_id ?? null,
@@ -538,6 +560,7 @@ export function TransactionsPage() {
           vendor_name: payload.company.trim() || null,
           notes: notes || null,
           description: notes ? `${section} | ${notes}` : section,
+          invoice_number: payload.invoice_number.trim() || null,
         });
       }
       return api.updateDeposit(payload.id, {
@@ -546,6 +569,7 @@ export function TransactionsPage() {
         amount: payload.amount || '0',
         description: payload.notes.trim() || null,
         source: payload.source.trim(),
+        invoice_number: payload.invoice_number.trim() || null,
         is_rental_income: payload.is_payback ? false : payload.is_rental_income,
         is_payback: payload.is_payback,
         payback_of_expense_id: payload.is_payback
@@ -597,7 +621,7 @@ export function TransactionsPage() {
 
   const typeOptions = useMemo(
     () => [
-      { value: 'deposit', label: 'Deposit (Inflow)' },
+      { value: 'deposit', label: 'Advance (Inflow)' },
       { value: 'expense', label: 'Expense (Amount)' },
       { value: 'rental_income', label: 'Rental income' },
       { value: 'he_she_paid', label: 'He/She paid' },
@@ -726,6 +750,7 @@ export function TransactionsPage() {
             row.transaction_ref,
             row.source_file,
             row.source,
+            row.invoice_number,
             row.payment_method,
             row.card_last4,
             row.transaction_date,
@@ -980,6 +1005,7 @@ export function TransactionsPage() {
               row.transaction_ref,
               row.source_file,
               row.source,
+              row.invoice_number,
               row.payment_method,
               row.card_last4,
               row.transaction_date,
@@ -1295,6 +1321,7 @@ export function TransactionsPage() {
                 ...depositForm,
                 category: depositForm.category?.trim() || 'Inflow',
                 source: depositForm.source?.trim() || '',
+                invoice_number: depositForm.invoice_number?.trim() || undefined,
                 payment_method: depositForm.payment_method || 'company_account',
                 vendor_name: depositForm.vendor_name?.trim() || undefined,
                 description: depositForm.description?.trim() || undefined,
@@ -1442,7 +1469,7 @@ export function TransactionsPage() {
                 }
               />
               <span className="label-text mb-0">
-                <Tooltip content="Bank refund or partial return. Kept as its own deposit.">
+                <Tooltip content="Bank refund or partial return. Kept as its own advance.">
                   Payback
                 </Tooltip>
               </span>
@@ -1470,6 +1497,44 @@ export function TransactionsPage() {
                 </select>
               </label>
             ) : null}
+            <label className="text-sm">
+              <span className="label-text">
+                <Tooltip content="Optional free text. Leave blank if there is no source.">
+                  Source
+                </Tooltip>
+              </span>
+              <input
+                type="text"
+                className="field"
+                placeholder="Optional source"
+                value={depositForm.source ?? ''}
+                onChange={(event) =>
+                  setDepositForm((current) => ({
+                    ...current,
+                    source: event.target.value,
+                  }))
+                }
+              />
+            </label>
+            <label className="text-sm">
+              <span className="label-text">
+                <Tooltip content="Excel Reciept / invoice number. Optional.">
+                  Invoice number
+                </Tooltip>
+              </span>
+              <input
+                type="text"
+                className="field"
+                placeholder="Optional invoice number"
+                value={depositForm.invoice_number ?? ''}
+                onChange={(event) =>
+                  setDepositForm((current) => ({
+                    ...current,
+                    invoice_number: event.target.value,
+                  }))
+                }
+              />
+            </label>
             <label className="text-sm md:col-span-2 xl:col-span-3">
               <span className="label-text">
                 <Tooltip content="Excel Notes — free text about the row.">Notes</Tooltip>
@@ -1505,7 +1570,7 @@ export function TransactionsPage() {
                 disabled={createDepositMutation.isPending}
                 className="btn-primary"
               >
-                {createDepositMutation.isPending ? 'Saving...' : 'Save deposit'}
+                {createDepositMutation.isPending ? 'Saving...' : 'Save advance'}
               </button>
             </div>
           </form>
@@ -1541,6 +1606,7 @@ export function TransactionsPage() {
                   : section,
                 vendor_name: form.vendor_name?.trim() || undefined,
                 source: form.source?.trim() || '',
+                invoice_number: form.invoice_number?.trim() || undefined,
                 payment_method: form.payment_method || 'company_account',
                 card_last4:
                   form.payment_method === 'credit_card' ? form.card_last4 || null : null,
@@ -1648,6 +1714,41 @@ export function TransactionsPage() {
                 }
           />
             </label>
+            <label className="text-sm">
+              <span className="label-text">
+                <Tooltip content="Optional free text. Leave blank if there is no source.">
+                  Source
+                </Tooltip>
+              </span>
+              <input
+                type="text"
+                className="field"
+                placeholder="Optional source"
+                value={form.source ?? ''}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, source: event.target.value }))
+                }
+              />
+            </label>
+            <label className="text-sm">
+              <span className="label-text">
+                <Tooltip content="Excel Reciept / invoice number. Optional.">
+                  Invoice number
+                </Tooltip>
+              </span>
+              <input
+                type="text"
+                className="field"
+                placeholder="Optional invoice number"
+                value={form.invoice_number ?? ''}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    invoice_number: event.target.value,
+                  }))
+                }
+              />
+            </label>
             <label className="text-sm md:col-span-2 xl:col-span-3">
               <span className="label-text">
                 <Tooltip content="Excel Notes — free text about the row.">Notes</Tooltip>
@@ -1749,7 +1850,7 @@ export function TransactionsPage() {
               />
               <SearchableMultiSelect
                 label="Type"
-                tip="Deposit/Expense match Excel Inflow/Amount. Rental, He/She, Owner paid, Bank statement, Nearly CC, and Created from verification are separate lanes you can filter."
+                tip="Advance/Expense match Excel Inflow/Amount. Rental, He/She, Owner paid, Bank statement, Nearly CC, and Created from verification are separate lanes you can filter."
                 options={typeOptions}
                 selected={kinds}
                 onChange={(next) => {
@@ -1812,7 +1913,7 @@ export function TransactionsPage() {
         ) : null}
         <div className="w-full min-w-0 overflow-x-auto">
           <table className="table-shell table-shell-wide">
-            <TransactionTableColgroup actionsColWidth="w-[16%]" />
+            <TransactionTableColgroup actionsColWidth="w-[9%]" />
             <TransactionTableHeader
               sortKey={sortKey}
               sortDir={sortDir}
@@ -1915,7 +2016,8 @@ export function TransactionsPage() {
                                 ) : null}
                                 <ConfirmButton
                                   label="Delete"
-                                  confirmLabel="Confirm delete"
+                                  confirmLabel="Click again to delete"
+                                  icon={<TrashIcon />}
                                   disabled={
                                     writeOffAwaitingMutation.isPending ||
                                     recordAwaitingReturnMutation.isPending ||
@@ -1961,7 +2063,7 @@ export function TransactionsPage() {
                     </tr>
                     {isEditing ? (
                       <tr className="bg-slate-50/80 dark:bg-slate-900/40">
-                        <td colSpan={14} className="p-0">
+                        <td colSpan={15} className="p-0">
                           <div className="box-border max-w-full px-4 py-4">
                             <div className="grid max-w-full gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                               <OwnerPropertyFields
@@ -2098,6 +2200,28 @@ export function TransactionsPage() {
                                   ) : null}
                                 </>
                               )}
+                              <label className="text-sm min-w-0">
+                                <span className="label-text">Source</span>
+                                <input
+                                  type="text"
+                                  className="field"
+                                  placeholder="Optional source"
+                                  value={editForm.source}
+                                  onChange={(event) => patchEdit({ source: event.target.value })}
+                                />
+                              </label>
+                              <label className="text-sm min-w-0">
+                                <span className="label-text">Invoice number</span>
+                                <input
+                                  type="text"
+                                  className="field"
+                                  placeholder="Optional invoice number"
+                                  value={editForm.invoice_number}
+                                  onChange={(event) =>
+                                    patchEdit({ invoice_number: event.target.value })
+                                  }
+                                />
+                              </label>
                               <label className="text-sm min-w-0 sm:col-span-2 lg:col-span-3 xl:col-span-4">
                                 <span className="label-text">Notes</span>
                                 <input

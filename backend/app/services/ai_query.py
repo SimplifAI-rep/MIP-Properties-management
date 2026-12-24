@@ -72,11 +72,16 @@ EXPENSE_SIGNALS = (
 DEPOSIT_SIGNALS = (
     "deposit",
     "deposits",
+    "advance",
+    "advances",
     "income",
     "gap",
     "missing deposit",
+    "missing advance",
     "no deposit",
+    "no advance",
     "expected deposit",
+    "expected advance",
 )
 CATEGORY_KEYWORDS = {
     "utilities": ("utility bill", "utility bills", "utilities"),
@@ -155,7 +160,7 @@ class AIQueryService:
                 status_code=400,
                 detail=(
                     "This question is outside current scope. "
-                    "Only deposit, income, and expense queries are supported."
+                    "Only advance, income, and expense queries are supported."
                 ),
             )
 
@@ -366,7 +371,15 @@ class AIQueryService:
         )
 
         if domain == "deposits" and any(
-            word in lowered for word in ("gap", "missing", "no deposit", "had no deposit")
+            word in lowered
+            for word in (
+                "gap",
+                "missing",
+                "no deposit",
+                "had no deposit",
+                "no advance",
+                "had no advance",
+            )
         ):
             return DepositQueryIntent(
                 domain=domain,
@@ -432,7 +445,7 @@ class AIQueryService:
         if intent.query_type == "gap_analysis" and intent.domain not in {"deposits"}:
             raise HTTPException(
                 status_code=400,
-                detail="gap_analysis is only supported for deposit queries.",
+                detail="gap_analysis is only supported for advance queries.",
             )
         if intent.domain == "transactions":
             allowed_group_by = TRANSACTIONS_GROUP_BY
@@ -939,7 +952,7 @@ class AIQueryService:
             return self._build_transactions_answer(intent, data)
 
         is_expense = intent.domain == "expenses"
-        item_label = "expense" if is_expense else "deposit"
+        item_label = "expense" if is_expense else "advance"
         count_key = "expense_count" if is_expense else "deposit_count"
 
         if intent.query_type == "list":
@@ -963,13 +976,13 @@ class AIQueryService:
                 return f"Totals grouped by {intent.group_by}: {len(data)} group(s) found."
             total = data[0]["total_amount"] if data else "0"
             count = data[0].get(count_key, 0) if data else 0
-            label = "expenses" if is_expense else "deposits"
+            label = "expenses" if is_expense else "advances"
             return f"Total {label}: {total} ILS across {count} transaction(s)."
         if intent.query_type == "gap_analysis":
             if not data:
-                return "No missing expected deposits were found for the requested period."
+                return "No missing expected advances were found for the requested period."
             names = ", ".join(item["property_name"] for item in data)
-            return f"Missing expected deposits for: {names}."
+            return f"Missing expected advances for: {names}."
         if intent.query_type == "compare_periods":
             if len(data) == 2:
                 a, b = data[0], data[1]
@@ -985,7 +998,7 @@ class AIQueryService:
             expenses = sum(1 for row in data if row.get("kind") == "expense")
             msg = (
                 f"Found {len(data)} transaction(s) "
-                f"({deposits} deposit(s), {expenses} expense(s))."
+                f"({deposits} advance(s), {expenses} expense(s))."
             )
             if intent.source_file:
                 msg += f' Source file: "{intent.source_file}".'
@@ -994,13 +1007,13 @@ class AIQueryService:
             row = data[0]
             return (
                 f"There are {row.get('transaction_count', 0)} transaction(s) "
-                f"({row.get('deposit_count', 0)} deposit(s), "
+                f"({row.get('deposit_count', 0)} advance(s), "
                 f"{row.get('expense_count', 0)} expense(s))."
             )
         if intent.query_type == "sum" and data:
             row = data[0]
             return (
-                f"Deposits {row.get('deposit_total', '0')} ILS "
+                f"Advances {row.get('deposit_total', '0')} ILS "
                 f"({row.get('deposit_count', 0)}) − "
                 f"expenses {row.get('expense_total', '0')} ILS "
                 f"({row.get('expense_count', 0)}) = "

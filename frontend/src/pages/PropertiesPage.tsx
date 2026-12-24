@@ -23,7 +23,7 @@ import { mergeAndSortTransactions } from '../utils/transactionView';
 import { getUserErrorMessage } from '../utils/errors';
 import { matchesSearch } from '../utils/searchText';
 
-const PROPERTY_COL_COUNT = 8;
+const PROPERTY_COL_COUNT = 9;
 
 function formatPropertyFeedback(property: Property): string {
   return [
@@ -182,7 +182,7 @@ function PropertyExpandedDetails({
 
       <div>
         <h4 className="subheading">
-          <Tooltip content="Bank accounts linked for deposit matching.">Bank accounts</Tooltip>
+          <Tooltip content="Bank accounts linked for advance matching.">Bank accounts</Tooltip>
         </h4>
         <ul className="mt-2 flex flex-wrap gap-2 text-sm text-slate-600 dark:text-slate-300">
           {detail.bank_accounts.length === 0 ? (
@@ -381,6 +381,14 @@ export function PropertiesPage() {
         </p>
       </div>
 
+      <div className="filter-panel">
+        <TableSearchField
+          value={search}
+          onChange={setSearch}
+          placeholder="Prop ID, name, owner, address, city, note…"
+        />
+      </div>
+
       <div className="flex justify-end">
         {showCreateForm ? null : (
           <button
@@ -518,14 +526,6 @@ export function PropertiesPage() {
       </section>
       ) : null}
 
-      <div className="filter-panel max-w-xl md:grid-cols-1">
-        <TableSearchField
-          value={search}
-          onChange={setSearch}
-          placeholder="Prop ID, name, owner, address, city…"
-        />
-      </div>
-
       <section className="panel overflow-hidden">
         <div className="overflow-x-auto">
           <table className="table-shell">
@@ -536,8 +536,9 @@ export function PropertiesPage() {
                 </th>
                 <th className="px-5 py-3 font-medium">Property</th>
                 <th className="px-5 py-3 font-medium">Owner</th>
+                <th className="px-5 py-3 font-medium">Note</th>
                 <th className="px-5 py-3 font-medium">
-                  <Tooltip content="Company-float deposits (excludes rental income).">
+                  <Tooltip content="Company-float advances (excludes rental income).">
                     Incoming
                   </Tooltip>
                 </th>
@@ -591,6 +592,9 @@ export function PropertiesPage() {
                         }}
                       >
                         <span className="nav-text-link">{property.owner_name}</span>
+                      </td>
+                      <td className="px-5 py-3 muted-text">
+                        {property.note?.trim() ? property.note : '—'}
                       </td>
                       <td className="px-5 py-3 amount-deposit">
                         {formatCurrency(property.total_incoming ?? '0')}

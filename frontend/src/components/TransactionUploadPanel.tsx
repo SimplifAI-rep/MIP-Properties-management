@@ -147,7 +147,7 @@ export function TransactionUploadPanel({ properties, onClose }: TransactionUploa
           throw validationError('Please choose a property for Excel/CSV uploads.');
         }
         if (transactionType === 'auto') {
-          throw validationError('Please choose Expense or Deposit for Excel/CSV uploads.');
+          throw validationError('Please choose Expense or Advance for Excel/CSV uploads.');
         }
       }
       return api.analyzeUpload(file, {
@@ -185,7 +185,7 @@ export function TransactionUploadPanel({ properties, onClose }: TransactionUploa
       queryClient.invalidateQueries({ queryKey: ['properties'] });
       const parts = [
         result.imported_deposit_count
-          ? `${result.imported_deposit_count} deposit(s)`
+          ? `${result.imported_deposit_count} advance(s)`
           : null,
         result.imported_expense_count
           ? `${result.imported_expense_count} expense(s)`
@@ -326,9 +326,9 @@ export function TransactionUploadPanel({ properties, onClose }: TransactionUploa
                 </label>
                 <label className="text-sm">
                   <span className="label-text">
-                    <Tooltip content="Choose deposit or expense for extracted rows.">
-                      Transaction type
-                    </Tooltip>
+                      <Tooltip content="Choose advance or expense for extracted rows.">
+                        Transaction type
+                      </Tooltip>
                   </span>
                   <select
                     className="field"
@@ -339,7 +339,7 @@ export function TransactionUploadPanel({ properties, onClose }: TransactionUploa
                   >
                     {!spreadsheet ? <option value="auto">Auto-detect</option> : null}
                     <option value="expense">Expense</option>
-                    <option value="deposit">Deposit</option>
+                    <option value="deposit">Advance</option>
                   </select>
                 </label>
               </>
@@ -477,7 +477,7 @@ export function TransactionUploadPanel({ properties, onClose }: TransactionUploa
                 <ul className="space-y-2 text-sm text-muted">
                   <li>Duplicate rows default to Ignore — switch to Add to create anyway.</li>
                   <li>Buffer property rows need you to confirm or change the property.</li>
-                  <li>Each row can be deposit or expense independently.</li>
+                  <li>Each row can be advance or expense independently.</li>
                 </ul>
               ) : primaryDraft ? (
                 <div className="space-y-2 text-sm">
@@ -512,7 +512,7 @@ export function TransactionUploadPanel({ properties, onClose }: TransactionUploa
                   </p>
                   <label className="block">
                     <span className="label-text">
-                      <Tooltip content="Choose deposit or expense for extracted rows.">
+                      <Tooltip content="Choose advance or expense for extracted rows.">
                         Transaction type
                       </Tooltip>
                     </span>
@@ -526,7 +526,7 @@ export function TransactionUploadPanel({ properties, onClose }: TransactionUploa
                       }
                     >
                       <option value="expense">Expense</option>
-                      <option value="deposit">Deposit</option>
+                      <option value="deposit">Advance</option>
                     </select>
                   </label>
                 </div>
@@ -588,7 +588,7 @@ export function TransactionUploadPanel({ properties, onClose }: TransactionUploa
                                     : 'badge-expense'
                                 }
                               >
-                                {draft.transaction_type === 'deposit' ? 'Deposit' : 'Expense'}
+                                {draft.transaction_type === 'deposit' ? 'Advance' : 'Expense'}
                               </span>
                               {draft.source === 'bank_statement' ? (
                                 <span className="badge-bank-statement">Bank statement</span>
@@ -766,7 +766,7 @@ export function TransactionUploadPanel({ properties, onClose }: TransactionUploa
                                       }
                                     >
                                       <option value="expense">Expense</option>
-                                      <option value="deposit">Deposit</option>
+                                      <option value="deposit">Advance</option>
                                     </select>
                                   </label>
                                   <DateInputDMY

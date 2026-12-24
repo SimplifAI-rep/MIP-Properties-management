@@ -91,6 +91,8 @@ class Expense(Base, TimestampMixin):
     description: Mapped[str | None] = mapped_column(Text)
     notes: Mapped[str | None] = mapped_column(Text)
     receipt_ref: Mapped[str | None] = mapped_column(String(100))
+    # Optional Excel Reciept / invoice number. Separate from receipt_ref file links.
+    invoice_number: Mapped[str | None] = mapped_column(String(100))
     reconciled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # True when Excel "He/She paid" — resident paid directly (not company float)
     paid_by_resident: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

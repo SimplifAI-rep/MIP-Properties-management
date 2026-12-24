@@ -106,6 +106,7 @@ class DepositRead(BaseModel):
     is_payback: bool = False
     payback_of_expense_id: UUID | None = None
     receipt_ref: str | None = None
+    invoice_number: str | None = None
     attachments: list[AttachmentRead] = Field(default_factory=list)
     source_file: str | None = None
     balance_after: Decimal | None = None
@@ -198,6 +199,7 @@ class DepositCreate(BaseModel):
     reference: str | None = None
     description: str | None = None
     source: str = ""
+    invoice_number: str | None = Field(default=None, max_length=100)
     is_rental_income: bool = False
     is_payback: bool = False
     payback_of_expense_id: UUID | None = None
@@ -212,6 +214,7 @@ class DepositUpdate(BaseModel):
     reference: str | None = None
     description: str | None = None
     source: str | None = None
+    invoice_number: str | None = Field(default=None, max_length=100)
     is_rental_income: bool | None = None
     is_payback: bool | None = None
     payback_of_expense_id: UUID | None = None
@@ -368,6 +371,7 @@ class TransactionRead(BaseModel):
     source: str | None = None
     created_at: datetime | None = None
     receipt_ref: str | None = None
+    invoice_number: str | None = None
     attachments: list[AttachmentRead] = Field(default_factory=list)
     source_file: str | None = None
     balance_after: Decimal | None = None
@@ -413,6 +417,7 @@ class ExpenseRead(BaseModel):
     description: str | None = None
     notes: str | None = None
     receipt_ref: str | None = None
+    invoice_number: str | None = None
     attachments: list[AttachmentRead] = Field(default_factory=list)
     source_file: str | None = None
     balance_after: Decimal | None = None
@@ -450,6 +455,7 @@ class ExpenseCreate(BaseModel):
     vendor_name: str | None = None
     reference: str | None = None
     description: str | None = None
+    invoice_number: str | None = Field(default=None, max_length=100)
     card_last4: str | None = None
     paid_by_resident: bool = False
     paid_by_owner: bool = False
@@ -468,6 +474,7 @@ class ExpenseUpdate(BaseModel):
     reference: str | None = None
     description: str | None = None
     notes: str | None = None
+    invoice_number: str | None = Field(default=None, max_length=100)
     card_last4: str | None = None
     paid_by_resident: bool | None = None
     paid_by_owner: bool | None = None

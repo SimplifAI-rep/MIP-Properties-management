@@ -1,5 +1,5 @@
 import { formatCurrency, formatDate } from './States';
-import { formatLabel } from '../../utils/formatLabel';
+import { formatResultCellValue, formatResultColumnLabel } from '../../utils/formatLabel';
 
 function renderCell(value: unknown): string {
   if (value == null) return '';
@@ -30,7 +30,7 @@ export function DataResultTable({
           <tr>
             {columns.map((column) => (
               <th key={column} className="px-4 py-2 font-medium">
-                {formatLabel(column)}
+                {formatResultColumnLabel(column)}
               </th>
             ))}
           </tr>
@@ -46,7 +46,7 @@ export function DataResultTable({
                       : ''
                     : column.includes('date') && row[column]
                       ? formatDate(renderCell(row[column]))
-                      : renderCell(row[column])}
+                      : formatResultCellValue(column, renderCell(row[column]))}
                 </td>
               ))}
             </tr>

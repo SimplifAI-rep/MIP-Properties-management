@@ -24,6 +24,11 @@ from app.services.transaction_filters import (
 )
 
 
+def _normalize_invoice_number(value: str | None) -> str | None:
+    text = (value or "").strip()
+    return text[:100] if text else None
+
+
 def expense_to_read(
     expense: Expense,
     property_name: str,
@@ -58,6 +63,7 @@ def expense_to_read(
         description=expense.description,
         notes=expense.notes,
         receipt_ref=expense.receipt_ref,
+        invoice_number=getattr(expense, "invoice_number", None),
         source_file=resolve_source_file(
             source_file=expense.source_file,
             receipt_ref=expense.receipt_ref,
@@ -239,6 +245,7 @@ def create_expense(db: Session, payload: ExpenseCreate) -> ExpenseRead:
         vendor_name=payload.vendor_name,
         reference=payload.reference,
         description=payload.description,
+        invoice_number=_normalize_invoice_number(payload.invoice_number),
         card_last4=last4,
         ledger_column=(
             "cash"
@@ -296,6 +303,8 @@ def update_expense(db: Session, expense_id: UUID, payload: ExpenseUpdate) -> Exp
 
     if "source" in data:
         data["source"] = (data.get("source") or "").strip()
+    if "invoice_number" in data:
+        data["invoice_number"] = _normalize_invoice_number(data.get("invoice_number"))
     for key, value in data.items():
         setattr(expense, key, value)
 

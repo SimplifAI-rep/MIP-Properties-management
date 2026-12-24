@@ -41,6 +41,7 @@ def init_db() -> None:
     _ensure_sqlite_incomplete_transaction_support()
     _ensure_sqlite_bank_reconcile_columns()
     _ensure_sqlite_note_columns()
+    _ensure_sqlite_invoice_number_columns()
     _ensure_sqlite_indexes()
     _ensure_expense_amount_allows_refunds()
     _backfill_transaction_refs_and_settings()
@@ -415,6 +416,51 @@ def _ensure_sqlite_note_columns() -> None:
             existing = {row[1] for row in rows}
             if "note" not in existing:
                 conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN note TEXT")
+
+
+def _ensure_sqlite_invoice_number_columns() -> None:
+    """Add optional invoice_number and copy existing Excel Reciept values once."""
+    settings = get_settings()
+    if not settings.database_url.startswith("sqlite"):
+        return
+
+    with engine.begin() as conn:
+        expense_rows = conn.exec_driver_sql("PRAGMA table_info(expenses)").fetchall()
+        if expense_rows:
+            existing = {row[1] for row in expense_rows}
+            if "invoice_number" not in existing:
+                conn.exec_driver_sql(
+                    "ALTER TABLE expenses ADD COLUMN invoice_number VARCHAR(100)"
+                )
+                conn.exec_driver_sql(
+                    """
+                    UPDATE expenses
+                    SET invoice_number = trim(receipt_ref)
+                    WHERE receipt_ref IS NOT NULL
+                      AND trim(receipt_ref) != ''
+                      AND receipt_ref NOT GLOB
+                        '????????-????-????-????-????????????'
+                    """
+                )
+
+        deposit_rows = conn.exec_driver_sql("PRAGMA table_info(deposits)").fetchall()
+        if deposit_rows:
+            existing = {row[1] for row in deposit_rows}
+            if "invoice_number" not in existing:
+                conn.exec_driver_sql(
+                    "ALTER TABLE deposits ADD COLUMN invoice_number VARCHAR(100)"
+                )
+                conn.exec_driver_sql(
+                    """
+                    UPDATE deposits
+                    SET invoice_number = trim(reference)
+                    WHERE source_file = 'Management expenses sheet.xlsx'
+                      AND reference IS NOT NULL
+                      AND trim(reference) != ''
+                      AND lower(trim(reference)) NOT IN
+                        ('t', 'check', 'y', 'cc', 'no', 'from_buffer', 'שק')
+                    """
+                )
 
 
 def _backfill_transaction_refs_and_settings() -> None:

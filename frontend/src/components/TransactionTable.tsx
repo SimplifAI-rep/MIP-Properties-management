@@ -37,7 +37,7 @@ export function TransactionTypeBadges({
     <div className="flex flex-wrap items-center gap-1">
       {row.needs_review ? reviewMarker : null}
       <span className={row.kind === 'deposit' ? 'badge-deposit' : 'badge-expense'}>
-        {row.kind === 'deposit' ? 'Deposit' : 'Expense'}
+        {row.kind === 'deposit' ? 'Advance' : 'Expense'}
       </span>
       {row.paid_by_resident ? (
         <Tooltip content="Excel He/She paid — excluded from company float." hideHint>
@@ -75,7 +75,7 @@ export function TransactionTypeBadges({
         </Tooltip>
       ) : null}
       {row.is_payback ? (
-        <Tooltip content="Bank payback — a refund or partial return, kept as its own deposit." hideHint>
+        <Tooltip content="Bank payback — a refund or partial return, kept as its own advance." hideHint>
           <span className="badge-payback">Payback</span>
         </Tooltip>
       ) : null}
@@ -324,7 +324,7 @@ export function TransactionTableHeader({
           <Tooltip content="SimplifAI unique transaction id (date-based).">Ref</Tooltip>
         </th>
         <th className="px-2 py-3 font-medium">
-          <Tooltip content="Deposit = Inflow — Expense = Amount (Excel money columns).">
+          <Tooltip content="Advance = Inflow — Expense = Amount (Excel money columns).">
             Type
           </Tooltip>
         </th>
@@ -364,6 +364,9 @@ export function TransactionTableHeader({
         <th className="px-2 py-3 font-medium">
           <Tooltip content="Excel Company — vendor or payee.">Company</Tooltip>
         </th>
+        <th className="px-2 py-3 font-medium">
+          <Tooltip content="Excel Reciept / invoice number. Optional.">Invoice number</Tooltip>
+        </th>
         <th className="px-2 py-3 font-medium">Property</th>
         <th className="px-2 py-3 font-medium">Owner</th>
         <th className="px-2 py-3 font-medium">
@@ -397,8 +400,9 @@ export function TransactionTableColgroup({
       <col className="w-[7%]" />
       {showBalance ? <col className="w-[7%]" /> : null}
       <col className="w-[7%]" />
-      <col className="w-[9%]" />
+      <col className="w-[7%]" />
       <col className="w-[8%]" />
+      <col className="w-[7%]" />
       <col className="w-[5%]" />
       {showActions ? <col className={actionsColWidth} /> : null}
     </colgroup>
@@ -475,6 +479,12 @@ export function TransactionDisplayCells({
       ) : null}
       <td className="px-2 py-3 muted-text truncate" title={row.company || undefined}>
         {row.company || '—'}
+      </td>
+      <td
+        className="px-2 py-3 muted-text truncate"
+        title={row.invoice_number?.trim() || undefined}
+      >
+        {row.invoice_number?.trim() ? row.invoice_number : '—'}
       </td>
       <td className="px-2 py-3 font-medium truncate" title={row.property_name}>
         {row.property_name}

@@ -27,6 +27,11 @@ from app.services.transaction_filters import (
 )
 
 
+def _normalize_invoice_number(value: str | None) -> str | None:
+    text = (value or "").strip()
+    return text[:100] if text else None
+
+
 def deposit_to_read(
     deposit: Deposit,
     property_name: str,
@@ -64,6 +69,7 @@ def deposit_to_read(
         is_payback=bool(getattr(deposit, "is_payback", False)),
         payback_of_expense_id=getattr(deposit, "payback_of_expense_id", None),
         receipt_ref=deposit.receipt_ref,
+        invoice_number=getattr(deposit, "invoice_number", None),
         source_file=resolve_source_file(
             source_file=deposit.source_file,
             receipt_ref=deposit.receipt_ref,
@@ -388,6 +394,7 @@ def create_deposit(db: Session, payload: DepositCreate) -> DepositRead:
         reference=payload.reference,
         description=payload.description,
         source=(payload.source or "").strip(),
+        invoice_number=_normalize_invoice_number(payload.invoice_number),
         is_rental_income=bool(payload.is_rental_income) and not payload.is_payback,
     )
     from app.services.payback import apply_payback_fields
@@ -413,7 +420,7 @@ def create_deposit(db: Session, payload: DepositCreate) -> DepositRead:
 def update_deposit(db: Session, deposit_id: UUID, payload: DepositUpdate) -> DepositRead:
     deposit = db.get(Deposit, deposit_id)
     if not deposit:
-        raise HTTPException(status_code=404, detail="Deposit not found")
+        raise HTTPException(status_code=404, detail="Advance not found")
 
     data = payload.model_dump(exclude_unset=True)
     property_id = data.get("property_id", deposit.property_id)
@@ -454,6 +461,8 @@ def update_deposit(db: Session, deposit_id: UUID, payload: DepositUpdate) -> Dep
 
     if "source" in data:
         data["source"] = (data.get("source") or "").strip()
+    if "invoice_number" in data:
+        data["invoice_number"] = _normalize_invoice_number(data.get("invoice_number"))
     for key, value in data.items():
         setattr(deposit, key, value)
 
@@ -509,6 +518,6 @@ def update_deposit(db: Session, deposit_id: UUID, payload: DepositUpdate) -> Dep
 def delete_deposit(db: Session, deposit_id: UUID) -> None:
     deposit = db.get(Deposit, deposit_id)
     if not deposit:
-        raise HTTPException(status_code=404, detail="Deposit not found")
+        raise HTTPException(status_code=404, detail="Advance not found")
     db.delete(deposit)
     db.commit()

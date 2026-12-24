@@ -197,7 +197,7 @@ def write_off_deposit_to_buffer(
 ) -> DepositRead:
     deposit = db.get(Deposit, deposit_id)
     if deposit is None:
-        raise HTTPException(status_code=404, detail="Deposit not found")
+        raise HTTPException(status_code=404, detail="Advance not found")
     try:
         buffer = write_off_awaiting_to_buffer(db, deposit)
     except ValueError as exc:

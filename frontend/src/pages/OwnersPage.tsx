@@ -38,7 +38,7 @@ function formatOwnerFeedback(owner: OwnerSummary): string {
         ? owner.client_prop_ids.join(', ')
         : owner.property_count
     }`,
-    `Deposits: ${owner.total_deposits} (${owner.deposit_count})`,
+    `Advances: ${owner.total_deposits} (${owner.deposit_count})`,
     `Expenses: ${owner.total_expenses} (${owner.expense_count})`,
     `Balance: ${owner.balance}`,
   ].join('\n');
@@ -95,7 +95,7 @@ function OwnerExpandedDetails({
               </span>
             ) : null}
             <span className="text-base text-slate-600 dark:text-slate-300">
-              Deposits:{' '}
+              Advances:{' '}
               <span className="amount-deposit text-lg font-semibold">
                 {formatCurrency(detail.total_deposits)}
               </span>
@@ -144,7 +144,7 @@ function OwnerExpandedDetails({
                   </p>
                   {property.address ? <p className="muted-text">{property.address}</p> : null}
                   <p className="mt-1 text-slate-600 dark:text-slate-300">
-                    Balance: <MoneyValue amount={property.balance ?? '0'} /> · Deposits:{' '}
+                    Balance: <MoneyValue amount={property.balance ?? '0'} /> · Advances:{' '}
                     {formatCurrency(property.total_deposits)} ({property.deposit_count}) ·
                     Expenses: {formatCurrency(property.total_expenses)} ({property.expense_count})
                   </p>
@@ -335,9 +335,41 @@ export function OwnersPage() {
       <div>
         <h2 className="page-heading">Property Owners</h2>
         <p className="page-desc">
-          View owners, their properties, and aggregated deposit and expense totals. Click a row to
+          View owners, their properties, and aggregated advance and expense totals. Click a row to
           open filtered transactions, or Details to expand under the row.
         </p>
+      </div>
+
+      <div className="filter-panel">
+        <TableSearchField
+          value={search}
+          onChange={setSearch}
+          placeholder="Name, email, phone, Prop ID…"
+        />
+      </div>
+
+      <div className="filter-panel max-w-4xl md:grid-cols-2">
+        <SearchableMultiSelect
+          label="Owner status"
+          tip="Active owners have at least one active property. Inactive means every linked property is inactive."
+          options={ownerStatusOptions}
+          selected={ownerStatuses}
+          onChange={(next) => {
+            setOwnerStatuses(next as OwnerStatusFilter[]);
+            setOwnerFilterIds([]);
+          }}
+          placeholder="All statuses"
+          searchPlaceholder="Search status…"
+        />
+        <SearchableMultiSelect
+          label="Filter owners"
+          tip="Show only selected owners in the table."
+          options={ownerOptions}
+          selected={ownerFilterIds}
+          onChange={setOwnerFilterIds}
+          placeholder="All owners"
+          searchPlaceholder="Search owner…"
+        />
       </div>
 
       <div className="flex justify-end">
@@ -439,35 +471,6 @@ export function OwnersPage() {
       </section>
       ) : null}
 
-      <div className="filter-panel max-w-4xl md:grid-cols-3">
-        <TableSearchField
-          value={search}
-          onChange={setSearch}
-          placeholder="Name, email, phone, Prop ID…"
-        />
-        <SearchableMultiSelect
-          label="Owner status"
-          tip="Active owners have at least one active property. Inactive means every linked property is inactive."
-          options={ownerStatusOptions}
-          selected={ownerStatuses}
-          onChange={(next) => {
-            setOwnerStatuses(next as OwnerStatusFilter[]);
-            setOwnerFilterIds([]);
-          }}
-          placeholder="All statuses"
-          searchPlaceholder="Search status…"
-        />
-        <SearchableMultiSelect
-          label="Filter owners"
-          tip="Show only selected owners in the table."
-          options={ownerOptions}
-          selected={ownerFilterIds}
-          onChange={setOwnerFilterIds}
-          placeholder="All owners"
-          searchPlaceholder="Search owner…"
-        />
-      </div>
-
       <section className="panel overflow-hidden">
         <div className="overflow-x-auto">
           <table className="table-shell">
@@ -484,7 +487,7 @@ export function OwnersPage() {
                 </th>
                 <th className="px-5 py-3 font-medium">
                   <Tooltip content="Company-float inflow across linked properties. Rental income is excluded.">
-                    Deposits
+                    Advances
                   </Tooltip>
                 </th>
                 <th className="px-5 py-3 font-medium">

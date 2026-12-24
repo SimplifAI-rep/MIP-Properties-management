@@ -523,7 +523,7 @@ export function ReportsPage() {
               />
               <SearchableMultiSelect
                 label="Type"
-                tip="Deposit/Expense match Excel Inflow/Amount. Rental, He/She, Owner paid, Bank statement, Nearly CC, and Created from verification are separate lanes you can filter."
+                tip="Advance/Expense match Excel Inflow/Amount. Rental, He/She, Owner paid, Bank statement, Nearly CC, and Created from verification are separate lanes you can filter."
                 options={TYPE_FILTER_OPTIONS}
                 selected={kinds}
                 onChange={(next) => patchFilters({ kinds: next as TypeFilterKind[] })}

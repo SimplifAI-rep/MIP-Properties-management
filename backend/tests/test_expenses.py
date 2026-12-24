@@ -227,3 +227,61 @@ def test_create_expense_he_she_paid_and_check(client):
     )
     assert updated.status_code == 200, updated.text
     assert updated.json()["paid_by_resident"] is True
+
+
+def test_invoice_number_is_optional_on_expense_and_deposit(client):
+    blank = client.post(
+        "/api/v1/expenses",
+        json={
+            "property_id": str(PROPERTY_ROTHSCHILD_ID),
+            "transaction_date": "2026-04-05",
+            "amount": "40.00",
+            "category": "maintenance",
+            "source": "",
+            "payment_method": "cash",
+        },
+    )
+    assert blank.status_code == 201, blank.text
+    assert blank.json()["invoice_number"] is None
+
+    created = client.post(
+        "/api/v1/expenses",
+        json={
+            "property_id": str(PROPERTY_ROTHSCHILD_ID),
+            "transaction_date": "2026-04-06",
+            "amount": "41.00",
+            "category": "maintenance",
+            "source": "",
+            "payment_method": "cash",
+            "invoice_number": "  INV-100  ",
+        },
+    )
+    assert created.status_code == 201, created.text
+    expense_id = created.json()["id"]
+    assert created.json()["invoice_number"] == "INV-100"
+
+    cleared = client.patch(
+        f"/api/v1/expenses/{expense_id}",
+        json={"invoice_number": "  "},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["invoice_number"] is None
+
+    deposit = client.post(
+        "/api/v1/deposits",
+        json={
+            "property_id": str(PROPERTY_ROTHSCHILD_ID),
+            "transaction_date": "2026-04-07",
+            "amount": "80.00",
+            "invoice_number": "RC-22",
+        },
+    )
+    assert deposit.status_code == 201, deposit.text
+    assert deposit.json()["invoice_number"] == "RC-22"
+
+    deposit_cleared = client.patch(
+        f"/api/v1/deposits/{deposit.json()['id']}",
+        json={"invoice_number": ""},
+    )
+    assert deposit_cleared.status_code == 200, deposit_cleared.text
+    assert deposit_cleared.json()["invoice_number"] is None

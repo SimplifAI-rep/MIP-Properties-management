@@ -768,7 +768,7 @@ export function BankReconcilePanel() {
           {editingAdded ? (
             <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
               <p className="text-sm font-medium">
-                Edit {editingAdded.kind === 'deposit' ? 'deposit' : 'expense'}{' '}
+                Edit {editingAdded.kind === 'deposit' ? 'advance' : 'expense'}{' '}
                 {formatCurrency(editingAdded.amount)}
               </p>
               <p className="mt-1 text-xs muted-text">

@@ -496,7 +496,7 @@ def _append_unassigned_transaction_alerts(
                 severity="warning",
                 title="Needs assignment — UNASSIGNED",
                 message=(
-                    f"Bank-created deposit of {amount} on {when} is still on Needs "
+                    f"Bank-created advance of {amount} on {when} is still on Needs "
                     "assignment. Pick a real owner and property."
                 ),
                 property_id=deposit.property_id,
@@ -686,9 +686,9 @@ def list_alerts(
                 id=alert_id,
                 alert_type="missing_deposit",
                 severity="warning",
-                title=f"Missing deposit — {gap.property_name}",
+                title=f"Missing advance — {gap.property_name}",
                 message=(
-                    f"Expected {gap.expected_amount} {gap.owner_name} deposit "
+                    f"Expected {gap.expected_amount} {gap.owner_name} advance "
                     f"for {gap.period_start.strftime('%B %Y')} was not received."
                 ),
                 property_id=gap.property_id,
@@ -968,9 +968,9 @@ def fix_incomplete_transaction(db: Session, payload: FixIncompletePayload) -> di
 
     row = db.get(Deposit, payload.id)
     if row is None:
-        raise HTTPException(status_code=404, detail="Deposit not found")
+        raise HTTPException(status_code=404, detail="Advance not found")
     if not row.needs_review:
-        raise HTTPException(status_code=400, detail="Deposit does not need review")
+        raise HTTPException(status_code=400, detail="Advance does not need review")
 
     if payload.transaction_date is not None:
         row.transaction_date = payload.transaction_date
@@ -1002,7 +1002,7 @@ def resolve_alert(db: Session, alert_id: str, payload: AlertResolveRequest) -> A
         if payload.action != "add_deposit" or payload.deposit is None:
             raise HTTPException(
                 status_code=400,
-                detail="Missing deposit alerts require action=add_deposit with deposit payload",
+                detail="Missing advance alerts require action=add_deposit with deposit payload",
             )
         create_deposit(db, payload.deposit)
     elif alert.alert_type in {"upload_pending", "duplicate_deposit"}:

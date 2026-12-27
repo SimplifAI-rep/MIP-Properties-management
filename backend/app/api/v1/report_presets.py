@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.core.user_auth import require_user
 from app.models.report_preset import ReportPreset
 from app.schemas import (
     ReportFilterSet,
@@ -15,7 +16,9 @@ from app.schemas import (
     ReportPresetUpdate,
 )
 
-router = APIRouter(prefix="/report-presets", tags=["report-presets"])
+router = APIRouter(
+    prefix="/report-presets", tags=["report-presets"], dependencies=[Depends(require_user)]
+)
 
 
 def _to_read(row: ReportPreset) -> ReportPresetRead:

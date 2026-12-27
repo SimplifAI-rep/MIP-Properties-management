@@ -402,6 +402,26 @@ export interface TransactionDraft {
   import_key?: string | null;
 }
 
+export interface ReceiptOcrResult {
+  parser: string;
+  message?: string | null;
+  transaction_type?: 'deposit' | 'expense' | null;
+  transaction_date?: string | null;
+  amount?: string | null;
+  invoice_number?: string | null;
+  notes?: string | null;
+  vendor_name?: string | null;
+  category?: string | null;
+  source?: string | null;
+  payment_method?: string | null;
+  property_id?: string | null;
+  owner_id?: string | null;
+  property_name?: string | null;
+  owner_name?: string | null;
+  match_confidence?: 'high' | 'medium' | 'low' | 'none' | null;
+  warnings?: string[];
+}
+
 export interface UploadAnalyzeResponse {
   upload_id: string;
   filename: string;

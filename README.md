@@ -2,15 +2,16 @@
 
 Web app for property managers to track owner and property money (ILS): enter receipts as they arrive, then verify them against bank and credit-card statements.
 
-**Current status:** In use locally and in production (Vercel frontend, Render API with persistent SQLite). Clients use the app without signing in. Staff sign in as **Admin** for import, bank settings, alert rules, and database reset.
+**Current status:** In use locally and in production (Vercel frontend, Render API with persistent SQLite). People sign in with an invited username and password. Staff also sign in as **Admin** for import, bank settings, alert rules, user invites, and database reset.
 
 ## How the app is used
 
-1. An admin loads the **client list** and **management ledger** Excel files on Data Import (empty database on first run).
-2. Day to day, receipts go in on **Transactions** (manual or file upload). Rows can be tagged as rental income, He/She paid, owner-paid, or paid with a card.
-3. At period end, upload the **bank Excel** on Verification. If that statement includes a card settlement, upload the matching **card Excel** next.
-4. Confirm suggested matches. For leftovers: create (with a real owner/property), merge, or ignore. Finish the period when the lists are clear and the gap is within tolerance.
-5. Use **Alerts** and **Next cycle** for leftovers and deferred card charges. Use **Reports** to save an owner’s filters and export every matching transaction as CSV.
+1. An admin signs in, invites the first user from **Users**, and that person chooses a username and password.
+2. An admin loads the **client list** and **management ledger** Excel files on Data Import (empty database on first run).
+3. Day to day, receipts go in on **Transactions** (manual or file upload). Attaching a receipt on add/edit can fill fields after you confirm the local OCR result. Rows can be tagged as rental income, He/She paid, owner-paid, or paid with a card.
+4. At period end, upload the **bank Excel** on Verification. If that statement includes a card settlement, upload the matching **card Excel** next.
+5. Confirm suggested matches. For leftovers: create (with a real owner/property), merge, or ignore. Finish the period when the lists are clear and the gap is within tolerance.
+6. Use **Alerts** and **Next cycle** for leftovers and deferred card charges. Use **Reports** to save an owner’s filters and export every matching transaction as CSV.
 
 ## Features
 
@@ -24,27 +25,29 @@ Web app for property managers to track owner and property money (ILS): enter rec
 - **Feedback** — in-app form emailed via SMTP
 - **Dark mode** — toggle in the sidebar
 
-**Not in this product yet:** per-client login / multi-tenant auth. Storage is SQLite (local file, or a Render disk in production).
+**Not in this product yet:** per-owner portals or separate books per user. Every signed-in user sees the same company data. Storage is SQLite (local file, or a Render disk in production).
 
 ## Pages
 
 | Page | URL | Who | What you can do |
 |------|-----|-----|-----------------|
-| Dashboard | `/` | all | Period totals, deposit gaps, verification status, recent activity |
-| Properties | `/properties` | all | Property list + detail, balances, jump to transactions |
-| Owners | `/owners` | all | Owner list + detail, balances, jump to transactions |
-| Transactions | `/transactions` | all | Deposits/expenses, filters, add/edit, attachments, CSV export |
-| Verification | `/verification` | all | Upload bank then card Excel, match leftovers, finish the period |
-| Next cycle | `/next-cycle` | all | Card charges waiting for the next statement |
-| Credit cards | `/credit-cards` | all | Add, rename, or deactivate cards |
-| Alerts | `/alerts` | all | Review and resolve alerts |
-| Reports | `/reports` | all | Saved filter presets, owner transaction list, CSV export |
+| Sign in | `/login` | public | Username and password; forgot password |
+| Dashboard | `/` | signed in | Period totals, deposit gaps, verification status, recent activity |
+| Properties | `/properties` | signed in | Property list + detail, balances, jump to transactions |
+| Owners | `/owners` | signed in | Owner list + detail, balances, jump to transactions |
+| Transactions | `/transactions` | signed in | Deposits/expenses, filters, add/edit, attachments, CSV export |
+| Verification | `/verification` | signed in | Upload bank then card Excel, match leftovers, finish the period |
+| Next cycle | `/next-cycle` | signed in | Card charges waiting for the next statement |
+| Credit cards | `/credit-cards` | signed in | Add, rename, or deactivate cards |
+| Alerts | `/alerts` | signed in | Review and resolve alerts |
+| Reports | `/reports` | signed in | Saved filter presets, owner transaction list, CSV export |
 | Data import | `/data-import` | admin | Upload ClientData Excel; optional database reset |
 | Bank settings | `/admin/bank-settings` | admin | Opening balance, last verification date, go-live cutover |
 | Alert rules | `/admin/alert-rules` | admin | Low-balance thresholds (global and per property) |
-| AI Query | `/ai` | all | Natural-language questions |
+| Users | `/admin/users` | admin | Invite people by email |
+| AI Query | `/ai` | signed in | Natural-language questions |
 
-Admin pages are hidden until you sign in from **Admin** in the sidebar.
+The books stay closed until you sign in. Admin pages are hidden until you also sign in from **Admin**.
 
 ## Documentation
 
@@ -57,7 +60,7 @@ Admin pages are hidden until you sign in from **Admin** in the sidebar.
 | Backend | Python 3.12+, FastAPI, SQLAlchemy |
 | Database | SQLite (`simplifai.db` at project root by default) |
 | Frontend | React, TypeScript, Vite, Tailwind CSS, TanStack Query, React Router |
-| Auth | Admin password (`ADMIN_PASSWORD`); clients are unsigned-in |
+| Auth | Invite-only user accounts; Admin password (`ADMIN_PASSWORD`) for staff tools |
 
 ## Project Structure
 
@@ -164,7 +167,8 @@ Copy `.env.example` to `.env` at the project root.
 - **Database:** leave `DATABASE_URL` unset to use `simplifai.db` at the project root (recommended). Relative SQLite URLs resolve from process cwd and can point at the wrong file.
 - **Frontend API URL:** `frontend/.env` → `VITE_API_BASE_URL=http://localhost:8000/api/v1`
 - **Admin:** `ADMIN_PASSWORD` (required to sign in as admin and to reset the database). Optional `ADMIN_TOKEN_SECRET` signs admin tokens separately; leave it unset to keep current login behavior.
-- **AI:** optional `LLM_API_KEY`
+- **AI:** optional `LLM_API_KEY` for AI Query and Import from file. Receipt attach OCR runs locally and does not need this key.
+- **Receipt OCR:** the first receipt read downloads Hebrew/English OCR models (about 190 MB) into `storage/ocr-models`. Later reads reuse that cache.
 - **Feedback email:** SMTP settings in `.env`
 - **Secrets:** real passwords and API keys stay in `.env` or the host dashboard. Example files use placeholders only.
 - **Client files:** keep Excel/PDF imports in `data/ClientData/` on disk. That folder is local and is not committed.

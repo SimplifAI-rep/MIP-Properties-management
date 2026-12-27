@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { AdminLoginModal } from '../AdminLoginModal';
@@ -23,14 +23,16 @@ const navItems = [
   { to: '/data-import', label: 'Data import', adminOnly: true },
   { to: '/admin/bank-settings', label: 'Bank settings', adminOnly: true },
   { to: '/admin/alert-rules', label: 'Alert rules', adminOnly: true },
+  { to: '/admin/users', label: 'Users', adminOnly: true },
   { to: '/ai', label: 'AI Query' },
 ];
 
 function AppShellInner() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const { openFeedback } = useFeedback();
-  const { isAdmin } = useAuth();
+  const { isAdmin, username, signOut } = useAuth();
   const queryClient = useQueryClient();
   const [adminOpen, setAdminOpen] = useState(false);
   const alertSummaryQuery = useQuery({
@@ -103,6 +105,18 @@ function AppShellInner() {
             <Tooltip content="Send a problem report or improvement idea by email.">
               Feedback
             </Tooltip>
+          </button>
+          {username ? (
+            <p className="px-3 text-xs text-slate-500 dark:text-slate-400">{username}</p>
+          ) : null}
+          <button
+            type="button"
+            className="nav-link-inactive w-full text-left"
+            onClick={() => {
+              void signOut().then(() => navigate('/login', { replace: true }));
+            }}
+          >
+            Log out
           </button>
           <button
             type="button"

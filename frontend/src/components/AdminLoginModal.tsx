@@ -51,7 +51,7 @@ export function AdminLoginModal({ open, onClose }: AdminLoginModalProps) {
             <p className="mt-1 text-sm text-muted">
               {isAdmin
                 ? 'You can reset the database from Data import.'
-                : 'Staff only. Clients do not need to sign in.'}
+                : 'Staff only. Sign in here to invite users or open admin tools.'}
             </p>
           </div>
           <button type="button" className="btn-icon" onClick={onClose} aria-label="Close">

@@ -742,6 +742,77 @@ class DocumentImportService:
         data = json.loads(response.json()["choices"][0]["message"]["content"])
         return self._draft_from_llm(data, ctx, pdf_text=pdf_text)
 
+    def extract_from_page_images(
+        self,
+        pages: list[tuple[bytes, str]],
+        ctx: AnalyzeContext,
+    ) -> TransactionDraft:
+        """Send rendered PDF page images to the vision model."""
+        catalog = self._property_catalog()
+        catalog_json = json.dumps(catalog, ensure_ascii=False)
+        type_instruction = (
+            "Detect whether this is a deposit (money received / rent / bank credit) "
+            "or an expense (receipt / invoice / bill / payment out). "
+            "Set transaction_type accordingly."
+            if ctx.auto_detect_type
+            else f"Transaction type is {ctx.transaction_type}."
+        )
+        system_prompt = (
+            "Extract a single property finance transaction from the document. "
+            "Return JSON with keys: "
+            "transaction_type (deposit|expense), "
+            "transaction_date (YYYY-MM-DD or null), amount (number or null), "
+            "currency (3-letter code), reference, description, vendor_name, category, source, "
+            "payment_method, account_number, "
+            "matched_property_id (UUID string from catalog or null), "
+            "matched_client_prop_id, matched_property_name, matched_owner_name, "
+            "confidence (high|medium|low), missing_fields (array of strings), "
+            "match_reason (short string). "
+            f"{type_instruction} "
+            "Match the document to the most likely property/client from the catalog using "
+            "property name, owner name, address, client_prop_id, or bank account number. "
+            "Use null for fields you cannot determine. "
+            "If Hebrew (or other) text is garbled, unreadable, or OCR garbage, leave description null. "
+            f"Allowed categories: {', '.join(EXPENSE_CATEGORIES)}. "
+            "source is optional free text; leave it null when the document has no source. "
+            f"Allowed payment methods: {', '.join(PAYMENT_METHODS)}."
+        )
+        user_content: list[dict] = [
+            {
+                "type": "text",
+                "text": (
+                    "Extract transaction details from these scanned receipt pages and match the client/property.\n"
+                    f"Known properties catalog:\n{catalog_json}"
+                ),
+            }
+        ]
+        for content, mime_type in pages:
+            encoded = base64.b64encode(content).decode("ascii")
+            user_content.append(
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{mime_type};base64,{encoded}"},
+                }
+            )
+        payload = {
+            "model": self.settings.llm_model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_content},
+            ],
+            "response_format": {"type": "json_object"},
+            "temperature": 0,
+        }
+        response = httpx.post(
+            f"{self.settings.llm_base_url.rstrip('/')}/chat/completions",
+            headers={"Authorization": f"Bearer {self.settings.llm_api_key}"},
+            json=payload,
+            timeout=90.0,
+        )
+        response.raise_for_status()
+        data = json.loads(response.json()["choices"][0]["message"]["content"])
+        return self._draft_from_llm(data, ctx)
+
     def _draft_from_text_hints(self, text: str, ctx: AnalyzeContext) -> TransactionDraft:
         """Best-effort extraction without LLM using PDF text + DB matching."""
         warnings: list[FieldWarning] = [

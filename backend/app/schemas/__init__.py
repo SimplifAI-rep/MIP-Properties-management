@@ -1024,3 +1024,23 @@ class ReportPresetCreate(BaseModel):
 class ReportPresetUpdate(BaseModel):
     name: str | None = None
     filters: ReportFilterSet | None = None
+
+
+class ReceiptOcrResponse(BaseModel):
+    parser: str
+    message: str | None = None
+    transaction_type: Literal["deposit", "expense"] | None = None
+    transaction_date: date | None = None
+    amount: Decimal | None = None
+    invoice_number: str | None = None
+    notes: str | None = None
+    vendor_name: str | None = None
+    category: str | None = None
+    source: str | None = None
+    payment_method: str | None = None
+    property_id: UUID | None = None
+    owner_id: UUID | None = None
+    property_name: str | None = None
+    owner_name: str | None = None
+    match_confidence: Literal["high", "medium", "low", "none"] | None = None
+    warnings: list[str] = Field(default_factory=list)

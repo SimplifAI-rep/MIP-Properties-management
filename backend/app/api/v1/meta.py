@@ -4,9 +4,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.core.user_auth import require_user
 from app.models import Deposit, Expense
 
-router = APIRouter(prefix="/meta", tags=["meta"])
+router = APIRouter(prefix="/meta", tags=["meta"], dependencies=[Depends(require_user)])
 
 
 class TransactionYearsResponse(BaseModel):

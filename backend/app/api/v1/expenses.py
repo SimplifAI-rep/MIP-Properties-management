@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.core.user_auth import require_user
 from app.schemas import (
     AttachmentRead,
     AwaitingReturnRead,
@@ -30,7 +31,7 @@ from app.models.expense import Expense
 from app.models.owner import Owner
 from app.models.property import Property
 
-router = APIRouter(prefix="/expenses", tags=["expenses"])
+router = APIRouter(prefix="/expenses", tags=["expenses"], dependencies=[Depends(require_user)])
 
 
 @router.get("", response_model=ExpenseListResponse)

@@ -188,7 +188,7 @@ def start_backend() -> subprocess.Popen:
 def start_frontend() -> subprocess.Popen:
     npm = npm_exe()
     env = os.environ.copy()
-    env["VITE_API_BASE_URL"] = f"http://127.0.0.1:{API_PORT}/api/v1"
+    env["VITE_API_BASE_URL"] = f"http://localhost:{API_PORT}/api/v1"
     log(f"Starting frontend on http://localhost:{UI_PORT}")
     return subprocess.Popen(
         [npm, "run", "dev", "--", "--port", str(UI_PORT)],

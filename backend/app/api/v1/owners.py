@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.core.user_auth import require_user
 from app.models.owner import Owner
 from app.models.property import Property
 from app.schemas import OwnerCreate, OwnerDetail, OwnerPropertySummary, OwnerSummary, OwnerUpdate
@@ -14,7 +15,7 @@ from app.services.deposit_query import list_deposits
 from app.services.expense_query import list_expenses
 from app.services.running_balance import PropertyFloatTotals, property_float_totals
 
-router = APIRouter(prefix="/owners", tags=["owners"])
+router = APIRouter(prefix="/owners", tags=["owners"], dependencies=[Depends(require_user)])
 
 
 def _zero() -> Decimal:

@@ -2,7 +2,13 @@ import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from
 import { useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
-import type { DepositCreate, ExpenseCreate, Transaction, TransactionKind } from '../types';
+import type {
+  DepositCreate,
+  ExpenseCreate,
+  ReceiptOcrResult,
+  Transaction,
+  TransactionKind,
+} from '../types';
 import {
   TransactionDisplayCells,
   TransactionTableColgroup,
@@ -27,6 +33,12 @@ import { Tooltip } from '../components/ui/Tooltip';
 import { OwnerPropertyFields } from '../components/ui/OwnerPropertyFields';
 import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { TransactionAttachmentsField } from '../components/ui/TransactionAttachmentsField';
+import {
+  isReceiptFile,
+  ReceiptOcrReview,
+  type OcrCurrentValues,
+  type OcrFieldKey,
+} from '../components/ui/ReceiptOcrReview';
 import { PaidWithSelect } from '../components/ui/PaidWithSelect';
 import { TransactionUploadPanel } from '../components/TransactionUploadPanel';
 import { useFeedback } from '../context/FeedbackContext';
@@ -208,6 +220,14 @@ export function TransactionsPage() {
   const [formError, setFormError] = useState<unknown>(null);
   const [editForm, setEditForm] = useState<TransactionEditForm | null>(null);
   const [editError, setEditError] = useState<unknown>(null);
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrReview, setOcrReview] = useState<{
+    target: 'expense' | 'deposit' | 'edit';
+    result: ReceiptOcrResult;
+    current: OcrCurrentValues;
+    fields: OcrFieldKey[];
+  } | null>(null);
+  const ocrWaitRef = useRef<(() => void) | null>(null);
   const [highlightId, setHighlightId] = useState<string | undefined>();
   const [highlightKind, setHighlightKind] = useState<string | undefined>();
   const highlightClearRef = useRef<number | null>(null);
@@ -1096,6 +1116,164 @@ export function TransactionsPage() {
     requestDelete(editForm.kind, editForm.id);
   }
 
+  function closeOcrReview() {
+    setOcrReview(null);
+    ocrWaitRef.current?.();
+    ocrWaitRef.current = null;
+  }
+
+  async function reviewReceiptFiles(
+    files: File[],
+    target: 'expense' | 'deposit' | 'edit',
+  ) {
+    const receipt = files.find(isReceiptFile);
+    if (!receipt) return;
+    setOcrBusy(true);
+    setFormError(null);
+    setEditError(null);
+    try {
+      const result = await api.ocrReceipt(
+        receipt,
+        target === 'deposit' ? 'deposit' : target === 'expense' ? 'expense' : 'auto',
+      );
+      const current: OcrCurrentValues =
+        target === 'expense'
+          ? {
+              property: form.property_id,
+              transaction_date: form.transaction_date ?? '',
+              amount: form.amount ?? '',
+              invoice_number: form.invoice_number ?? '',
+              notes: form.description ?? '',
+              vendor_name: form.vendor_name ?? '',
+              category: form.category ?? '',
+              source: form.source ?? '',
+              payment_method: form.payment_method ?? '',
+            }
+          : target === 'deposit'
+            ? {
+                property: depositForm.property_id,
+                transaction_date: depositForm.transaction_date ?? '',
+                amount: depositForm.amount ?? '',
+                invoice_number: depositForm.invoice_number ?? '',
+                notes: depositForm.description ?? '',
+                source: depositForm.source ?? '',
+              }
+            : {
+                property: editForm?.property_id ?? '',
+                transaction_date: editForm?.transaction_date ?? '',
+                amount: editForm?.amount ?? '',
+                invoice_number: editForm?.invoice_number ?? '',
+                notes: editForm?.notes ?? '',
+                vendor_name: editForm?.company ?? '',
+                category: editForm?.section ?? '',
+                source: editForm?.source ?? '',
+                payment_method: editForm?.payment_method ?? '',
+              };
+      const fields: OcrFieldKey[] =
+        target === 'deposit'
+          ? ['property', 'transaction_date', 'amount', 'invoice_number', 'notes', 'source']
+          : [
+              'property',
+              'transaction_date',
+              'amount',
+              'invoice_number',
+              'notes',
+              'vendor_name',
+              'category',
+              'source',
+              'payment_method',
+            ];
+      setOcrReview({ target, result, current, fields });
+      setOcrBusy(false);
+      await new Promise<void>((resolve) => {
+        ocrWaitRef.current = resolve;
+      });
+    } catch (error) {
+      if (target === 'edit') setEditError(error);
+      else setFormError(error);
+    } finally {
+      setOcrBusy(false);
+    }
+  }
+
+  function applyOcrFields(selected: OcrFieldKey[]) {
+    if (!ocrReview) return;
+    const { result, target } = ocrReview;
+    const property = result.property_id
+      ? properties.find((item) => item.id === result.property_id)
+      : undefined;
+    if (target === 'expense') {
+      setForm((current) => ({
+        ...current,
+        property_id: selected.includes('property') && result.property_id ? result.property_id : current.property_id,
+        transaction_date:
+          selected.includes('transaction_date') && result.transaction_date
+            ? result.transaction_date
+            : current.transaction_date,
+        amount: selected.includes('amount') && result.amount ? String(result.amount) : current.amount,
+        invoice_number:
+          selected.includes('invoice_number') && result.invoice_number
+            ? result.invoice_number
+            : current.invoice_number,
+        description: selected.includes('notes') && result.notes ? result.notes : current.description,
+        vendor_name:
+          selected.includes('vendor_name') && result.vendor_name ? result.vendor_name : current.vendor_name,
+        category: selected.includes('category') && result.category ? result.category : current.category,
+        source: selected.includes('source') && result.source ? result.source : current.source,
+        payment_method:
+          selected.includes('payment_method') && result.payment_method
+            ? result.payment_method
+            : current.payment_method,
+        paid_by_resident:
+          selected.includes('payment_method') && result.payment_method === 'owner_personal'
+            ? true
+            : current.paid_by_resident,
+      }));
+      if (selected.includes('property') && property) setFormOwnerId(property.owner_id);
+    } else if (target === 'deposit') {
+      setDepositForm((current) => ({
+        ...current,
+        property_id: selected.includes('property') && result.property_id ? result.property_id : current.property_id,
+        transaction_date:
+          selected.includes('transaction_date') && result.transaction_date
+            ? result.transaction_date
+            : current.transaction_date,
+        amount: selected.includes('amount') && result.amount ? String(result.amount) : current.amount,
+        invoice_number:
+          selected.includes('invoice_number') && result.invoice_number
+            ? result.invoice_number
+            : current.invoice_number,
+        description: selected.includes('notes') && result.notes ? result.notes : current.description,
+        source: selected.includes('source') && result.source ? result.source : current.source,
+      }));
+      if (selected.includes('property') && property) setDepositOwnerId(property.owner_id);
+    } else {
+      patchEdit({
+        ...(selected.includes('property') && result.property_id
+          ? { property_id: result.property_id, owner_id: property?.owner_id ?? editForm?.owner_id ?? '' }
+          : {}),
+        ...(selected.includes('transaction_date') && result.transaction_date
+          ? { transaction_date: result.transaction_date }
+          : {}),
+        ...(selected.includes('amount') && result.amount ? { amount: String(result.amount) } : {}),
+        ...(selected.includes('invoice_number') && result.invoice_number
+          ? { invoice_number: result.invoice_number }
+          : {}),
+        ...(selected.includes('notes') && result.notes ? { notes: result.notes } : {}),
+        ...(selected.includes('vendor_name') && result.vendor_name ? { company: result.vendor_name } : {}),
+        ...(selected.includes('category') && result.category ? { section: result.category } : {}),
+        ...(selected.includes('source') && result.source ? { source: result.source } : {}),
+        ...(selected.includes('payment_method') && result.payment_method
+          ? {
+              payment_method: result.payment_method,
+              paid_by_resident: result.payment_method === 'owner_personal',
+            }
+          : {}),
+      });
+    }
+    closeOcrReview();
+  }
+
   function patchEdit(patch: Partial<TransactionEditForm>) {
     setEditForm((current) => (current ? { ...current, ...patch } : current));
   }
@@ -1557,6 +1735,7 @@ export function TransactionsPage() {
                 kind="deposit"
                 pendingFiles={depositFiles}
                 onPendingFilesChange={setDepositFiles}
+                onReceiptFiles={(files) => reviewReceiptFiles(files, 'deposit')}
               />
             </div>
             {formError && showDepositForm ? (
@@ -1768,6 +1947,7 @@ export function TransactionsPage() {
                 kind="expense"
                 pendingFiles={expenseFiles}
                 onPendingFilesChange={setExpenseFiles}
+                onReceiptFiles={(files) => reviewReceiptFiles(files, 'expense')}
               />
             </div>
             {formError && showForm ? (
@@ -2235,6 +2415,7 @@ export function TransactionsPage() {
                                 <TransactionAttachmentsField
                                   kind={editForm.kind}
                                   transactionId={editForm.id}
+                                  onReceiptFiles={(files) => reviewReceiptFiles(files, 'edit')}
                                 />
                               </div>
                               {editError ? (
@@ -2330,6 +2511,16 @@ export function TransactionsPage() {
           </div>
         </div>
       </section>
+      {ocrReview ? (
+        <ReceiptOcrReview
+          result={ocrReview.result}
+          current={ocrReview.current}
+          fields={ocrReview.fields}
+          busy={ocrBusy}
+          onApply={applyOcrFields}
+          onSkip={closeOcrReview}
+        />
+      ) : null}
     </div>
   );
 }

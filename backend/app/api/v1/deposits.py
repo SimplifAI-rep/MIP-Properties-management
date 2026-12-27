@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.core.user_auth import require_user
 from app.schemas import (
     AttachmentRead,
     DepositCreate,
@@ -29,7 +30,7 @@ from app.services.holding import write_off_awaiting_to_buffer
 from app.models.deposit import Deposit
 from app.models.owner import Owner
 
-router = APIRouter(prefix="/deposits", tags=["deposits"])
+router = APIRouter(prefix="/deposits", tags=["deposits"], dependencies=[Depends(require_user)])
 
 
 @router.get("", response_model=DepositListResponse)

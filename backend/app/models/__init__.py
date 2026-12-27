@@ -14,6 +14,7 @@ from app.models.property import Property
 from app.models.report_preset import ReportPreset
 from app.models.transaction_attachment import TransactionAttachment
 from app.models.uploaded_document import UploadedDocument
+from app.models.user import EmailToken, User, UserInvite, UserSession
 from app.services.transaction_ref import register_transaction_ref_listeners
 
 register_transaction_ref_listeners()
@@ -35,4 +36,8 @@ __all__ = [
     "AlertAction",
     "AlertRule",
     "ReportPreset",
+    "User",
+    "UserInvite",
+    "EmailToken",
+    "UserSession",
 ]

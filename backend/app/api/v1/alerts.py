@@ -4,6 +4,7 @@ from fastapi import APIRouter, Body, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.core.user_auth import require_user
 from app.schemas import (
     AlertDismissRequest,
     AlertListResponse,
@@ -20,7 +21,7 @@ from app.services.alert_service import (
     resolve_alert,
 )
 
-router = APIRouter(prefix="/alerts", tags=["alerts"])
+router = APIRouter(prefix="/alerts", tags=["alerts"], dependencies=[Depends(require_user)])
 
 
 @router.get("", response_model=AlertListResponse)

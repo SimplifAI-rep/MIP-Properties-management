@@ -11,7 +11,7 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
     return <LoadingState label="Checking access…" />;
   }
   if (!isAdmin) {
-    return <Navigate to="/" replace />;
+    return <Navigate to="/login" replace />;
   }
   return children;
 }

@@ -5,6 +5,7 @@ import { RequireAdmin } from './components/RequireAdmin';
 import { RequireUser } from './components/RequireUser';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
+import { FeedbackProvider } from './context/FeedbackContext';
 import { AIQueryPage } from './pages/AIQueryPage';
 import { AdminBankSettingsPage } from './pages/AdminBankSettingsPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
@@ -40,9 +41,10 @@ export default function App() {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <ErrorBoundary>
-            <BrowserRouter>
-              <Routes>
+          <FeedbackProvider>
+            <ErrorBoundary>
+              <BrowserRouter>
+                <Routes>
                 <Route path="login" element={<LoginPage />} />
                 <Route path="invite" element={<InvitePage />} />
                 <Route path="confirm-email" element={<ConfirmEmailPage />} />
@@ -105,6 +107,7 @@ export default function App() {
               </Routes>
             </BrowserRouter>
           </ErrorBoundary>
+          </FeedbackProvider>
         </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

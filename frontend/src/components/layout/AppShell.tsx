@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { AdminLoginModal } from '../AdminLoginModal';
 import { useAuth } from '../../context/AuthContext';
-import { FeedbackProvider, useFeedback } from '../../context/FeedbackContext';
+import { useFeedback } from '../../context/FeedbackContext';
 import { useTheme } from '../../context/ThemeContext';
 import { Tooltip } from '../ui/Tooltip';
 import { prefetchTransactionsData } from '../../utils/prefetchTransactions';
@@ -138,9 +138,5 @@ function AppShellInner() {
 }
 
 export function AppShell() {
-  return (
-    <FeedbackProvider>
-      <AppShellInner />
-    </FeedbackProvider>
-  );
+  return <AppShellInner />;
 }

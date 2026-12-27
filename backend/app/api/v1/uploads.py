@@ -5,13 +5,46 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.core.user_auth import require_user
 from app.models.property import Property
 from app.models.uploaded_document import UploadedDocument
-from app.schemas import UploadAnalyzeResponse, UploadConfirmRequest, UploadConfirmResponse
+from app.schemas import (
+    ReceiptOcrResponse,
+    UploadAnalyzeResponse,
+    UploadConfirmRequest,
+    UploadConfirmResponse,
+)
 from app.services.document_import import DocumentImportService
 from app.services.document_storage import resolve_stored_file, save_upload_file, validate_upload
+from app.services.receipt_ocr import ocr_receipt
 
-router = APIRouter(prefix="/uploads", tags=["uploads"])
+router = APIRouter(prefix="/uploads", tags=["uploads"], dependencies=[Depends(require_user)])
+
+
+@router.post("/ocr-receipt", response_model=ReceiptOcrResponse)
+async def ocr_receipt_upload(
+    file: UploadFile = File(...),
+    transaction_type: str | None = Form(None),
+    db: Session = Depends(get_db),
+) -> ReceiptOcrResponse:
+    """Read a receipt and return suggested fields. Does not save a transaction."""
+    if transaction_type is not None and transaction_type not in {"deposit", "expense", "auto"}:
+        raise HTTPException(
+            status_code=400,
+            detail="transaction_type must be deposit, expense, or auto",
+        )
+    content = await file.read()
+    filename = file.filename or "receipt"
+    try:
+        return ocr_receipt(
+            db,
+            filename=filename,
+            content=content,
+            content_type=file.content_type,
+            transaction_type=transaction_type,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/analyze", response_model=UploadAnalyzeResponse)

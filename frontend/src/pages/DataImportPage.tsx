@@ -47,7 +47,7 @@ const POLL_TIMEOUT_MS = 30 * 60 * 1000;
 
 const SKIP_REASON_LABELS: Record<string, string> = {
   duplicate_expense: 'Duplicate expense (already in database)',
-  duplicate_deposit: 'Duplicate deposit (already in database)',
+  duplicate_deposit: 'Duplicate advance (already in database)',
   starting_balance: 'Starting-balance / opening row',
   unresolved_property: 'Unresolved Prop ID',
   empty_prop_id: 'Empty Prop ID',
@@ -149,7 +149,7 @@ export function DataImportPage() {
       propertyPart,
       `${counts.bank_accounts} bank accounts`,
       `${counts.expenses} expenses`,
-      `${counts.deposits} deposits`,
+      `${counts.deposits} advances`,
     ].join(' · ');
   }, [counts]);
 
@@ -168,7 +168,7 @@ export function DataImportPage() {
       <div>
         <h2 className="page-heading">Data import</h2>
         <p className="page-desc">
-          Upload the ClientData Excel files to load owners, properties, expenses, and deposits —
+          Upload the ClientData Excel files to load owners, properties, expenses, and advances —
           the same pipeline as the offline seed import. Large imports run in the background so the
           request does not time out.
         </p>
@@ -226,7 +226,7 @@ export function DataImportPage() {
                   </Tooltip>
                 </strong>
                 <span className="block text-muted">
-                  Wipes all owners, properties, expenses, deposits, and uploads, then imports from
+                  Wipes all owners, properties, expenses, advances, and uploads, then imports from
                   the files above. Dated transactions are marked verified so ledger history does not
                   appear on Verification. Enter the opening bank balance in Bank settings afterwards.
                 </span>
@@ -278,7 +278,7 @@ export function DataImportPage() {
           </p>
           {result.reset ? (
             <p className="mt-2 text-sm">
-              Marked {result.verified_deposits ?? 0} deposits and{' '}
+              Marked {result.verified_deposits ?? 0} advances and{' '}
               {result.verified_expenses ?? 0} expenses as verified
               {result.last_verification_date
                 ? ` through ${result.last_verification_date}`
@@ -301,8 +301,8 @@ export function DataImportPage() {
                   : {result.expenses_created}
                 </li>
                 <li>
-                  <Tooltip content="Deposit / inflow transactions inserted.">
-                    Deposits
+                  <Tooltip content="Advance / inflow transactions inserted.">
+                    Advances
                   </Tooltip>
                   : {result.deposits_created}
                 </li>
@@ -326,7 +326,7 @@ export function DataImportPage() {
                 </li>
                 <li>
                   <Tooltip content="Already in the database — not imported again.">
-                    Deposits skipped (duplicates)
+                    Advances skipped (duplicates)
                   </Tooltip>
                   : {result.deposits_skipped}
                 </li>
@@ -452,7 +452,7 @@ export function DataImportPage() {
             {result.database_counts.properties_active != null
               ? ` (${result.database_counts.properties_active} active · ${result.database_counts.properties_inactive ?? 0} inactive)`
               : ''}{' '}
-            · {result.database_counts.expenses} expenses · {result.database_counts.deposits} deposits
+            · {result.database_counts.expenses} expenses · {result.database_counts.deposits} advances
           </p>
           {result.skip_report_id ? (
             <div className="mt-4">

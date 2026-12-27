@@ -78,7 +78,7 @@ export function AdminBankSettingsPage() {
       void queryClient.invalidateQueries({ queryKey: ['verification-workspace'] });
       void queryClient.invalidateQueries({ queryKey: ['alerts'] });
       setMessage(
-        `Go-live complete. Marked ${result.deposits_marked} deposits and ${result.expenses_marked} expenses as verified through ${formatDate(result.settings.last_verification_date!)}. The next in-app period starts the day after that date.`,
+        `Go-live complete. Marked ${result.deposits_marked} advances and ${result.expenses_marked} expenses as verified through ${formatDate(result.settings.last_verification_date!)}. The next in-app period starts the day after that date.`,
       );
       setError(null);
     },

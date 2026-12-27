@@ -46,14 +46,17 @@ function depositToTransaction(deposit: Deposit): Transaction {
     notes: deposit.description,
     company: null,
     source: deposit.source,
+    created_at: deposit.created_at ?? null,
     receipt_ref: deposit.receipt_ref ?? null,
+    invoice_number: deposit.invoice_number ?? null,
     attachments: deposit.attachments ?? [],
     source_file: deposit.source_file ?? null,
     balance_after: deposit.balance_after ?? null,
     is_rental_income: Boolean(deposit.is_rental_income),
     is_payback: Boolean(deposit.is_payback),
     payback_of_expense_id: deposit.payback_of_expense_id ?? null,
-    from_bank_statement: deposit.source === 'bank_statement',
+    from_bank_statement:
+      Boolean(deposit.from_bank_statement) || deposit.source === 'bank_statement',
     needs_review: Boolean(deposit.needs_review),
     review_reasons: deposit.review_reasons ?? null,
   };
@@ -84,7 +87,9 @@ function expenseToTransaction(expense: Expense): Transaction {
     company: expense.vendor_name,
     payment_method: expense.payment_method,
     source: expense.source,
+    created_at: expense.created_at ?? null,
     receipt_ref: expense.receipt_ref ?? null,
+    invoice_number: expense.invoice_number ?? null,
     attachments: expense.attachments ?? [],
     source_file: expense.source_file ?? null,
     balance_after: expense.balance_after ?? null,
@@ -92,7 +97,8 @@ function expenseToTransaction(expense: Expense): Transaction {
     paid_by_company: Boolean(expense.paid_by_company),
     paid_by_owner: Boolean(expense.paid_by_owner),
     ledger_column: expense.ledger_column ?? null,
-    from_bank_statement: expense.source === 'bank_statement',
+    from_bank_statement:
+      Boolean(expense.from_bank_statement) || expense.source === 'bank_statement',
     needs_review: Boolean(expense.needs_review),
     review_reasons: expense.review_reasons ?? null,
   };
@@ -167,7 +173,9 @@ function fromCanonical(row: Record<string, unknown>): Transaction {
     company: asNullableString(row.company),
     payment_method: asNullableString(row.payment_method),
     source,
+    created_at: asNullableString(row.created_at),
     receipt_ref: asNullableString(row.receipt_ref),
+    invoice_number: asNullableString(row.invoice_number),
     attachments: asAttachments(row.attachments),
     source_file: asNullableString(row.source_file),
     balance_after: asNullableString(row.balance_after),
@@ -281,15 +289,28 @@ export function isCompanyFloatExpense(row: Transaction): boolean {
   return row.kind === 'expense' && !row.paid_by_resident && !row.paid_by_owner;
 }
 
-/** Newest dated rows first; undated rows last. */
-function sortTransactionsNewestFirst(rows: Transaction[]): Transaction[] {
+export type TransactionSortKey = 'transaction_date' | 'created_at';
+export type TransactionSortDir = 'asc' | 'desc';
+
+function sortValue(row: Transaction, key: TransactionSortKey): string {
+  if (key === 'created_at') return row.created_at || '';
+  return row.transaction_date || '';
+}
+
+/** Sort transactions. Empty dates stay last in both directions. */
+export function sortTransactions(
+  rows: Transaction[],
+  key: TransactionSortKey = 'transaction_date',
+  dir: TransactionSortDir = 'desc',
+): Transaction[] {
   return [...rows].sort((a, b) => {
-    const aHasDate = Boolean(a.transaction_date);
-    const bHasDate = Boolean(b.transaction_date);
-    if (aHasDate !== bHasDate) return aHasDate ? -1 : 1;
-    const aDate = a.transaction_date || '';
-    const bDate = b.transaction_date || '';
-    return bDate.localeCompare(aDate);
+    const aValue = sortValue(a, key);
+    const bValue = sortValue(b, key);
+    if (!aValue && !bValue) return 0;
+    if (!aValue) return 1;
+    if (!bValue) return -1;
+    const compared = aValue.localeCompare(bValue);
+    return dir === 'asc' ? compared : -compared;
   });
 }
 
@@ -297,12 +318,14 @@ export function mergeAndSortTransactions(
   deposits: Deposit[],
   expenses: Expense[],
   limit?: number,
+  key: TransactionSortKey = 'transaction_date',
+  dir: TransactionSortDir = 'desc',
 ): Transaction[] {
   const rows = [
     ...deposits.map(depositToTransaction),
     ...expenses.map(expenseToTransaction),
   ];
-  const sorted = sortTransactionsNewestFirst(rows);
+  const sorted = sortTransactions(rows, key, dir);
   return limit != null ? sorted.slice(0, limit) : sorted;
 }
 
@@ -325,7 +348,7 @@ export function formatTransactionFeedback(row: Transaction): string {
     '',
     '',
     '--- Transaction ---',
-    `Type: ${row.kind === 'deposit' ? 'Deposit' : 'Expense'}`,
+    `Type: ${row.kind === 'deposit' ? 'Advance' : 'Expense'}`,
     `ID: ${row.id}`,
     `Prop ID: ${row.client_prop_id}`,
     `Property: ${row.property_name}`,

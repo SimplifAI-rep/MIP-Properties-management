@@ -1,27 +1,49 @@
 import type { CreditCard } from '../../types';
-import { PAYMENT_METHODS } from '../../constants/expenseOptions';
+import {
+  EXPENSE_PAID_WITH_OPTIONS,
+  PAYMENT_METHODS,
+  expensePaidWithSelectValue,
+} from '../../constants/expenseOptions';
 import { formatLabel } from '../../utils/formatLabel';
+
+export type PaidWithChange = {
+  payment_method: string;
+  card_last4: string | null;
+  paid_by_resident?: boolean;
+  paid_by_owner?: boolean;
+};
 
 export function PaidWithSelect({
   cards,
   paymentMethod,
   cardLast4,
+  paidByResident = false,
+  paidByOwner = false,
   onChange,
   showCardOption = true,
+  expenseOptions = false,
 }: {
   cards: CreditCard[];
   paymentMethod: string;
   cardLast4?: string | null;
-  onChange: (next: { payment_method: string; card_last4: string | null }) => void;
+  paidByResident?: boolean;
+  paidByOwner?: boolean;
+  onChange: (next: PaidWithChange) => void;
   showCardOption?: boolean;
+  expenseOptions?: boolean;
 }) {
   const activeCards = cards.filter((card) => card.is_active);
-  const methodValue =
-    paymentMethod === 'credit_card' && showCardOption
+  const methodValue = expenseOptions
+    ? expensePaidWithSelectValue(paymentMethod, paidByResident, paidByOwner)
+    : paymentMethod === 'credit_card' && showCardOption
       ? 'credit_card'
       : paymentMethod || 'company_account';
   const extraMethods = PAYMENT_METHODS.filter(
-    (method) => method !== 'cash' && method !== 'credit_card' && method !== 'company_account',
+    (method) =>
+      method !== 'cash' &&
+      method !== 'credit_card' &&
+      method !== 'company_account' &&
+      method !== 'check',
   );
   const knownCard =
     Boolean(cardLast4) &&
@@ -41,20 +63,60 @@ export function PaidWithSelect({
               payment_method: 'credit_card',
               card_last4:
                 keep ?? (activeCards.length === 1 ? activeCards[0].card_last4 : null),
+              paid_by_resident: false,
+              paid_by_owner: false,
             });
             return;
           }
-          onChange({ payment_method: next, card_last4: null });
+          if (expenseOptions && next === 'he_she_paid') {
+            onChange({
+              payment_method: 'owner_personal',
+              card_last4: null,
+              paid_by_resident: true,
+              paid_by_owner: false,
+            });
+            return;
+          }
+          if (expenseOptions && next === 'owner_paid') {
+            onChange({
+              payment_method: 'owner_personal',
+              card_last4: null,
+              paid_by_resident: false,
+              paid_by_owner: true,
+            });
+            return;
+          }
+          onChange({
+            payment_method: next,
+            card_last4: null,
+            paid_by_resident: false,
+            paid_by_owner: false,
+          });
         }}
       >
-        <option value="company_account">{formatLabel('company_account')}</option>
-        <option value="cash">Cash</option>
-        {showCardOption ? <option value="credit_card">Credit card</option> : null}
-        {extraMethods.map((method) => (
-          <option key={method} value={method}>
-            {formatLabel(method)}
-          </option>
-        ))}
+        {expenseOptions ? (
+          <>
+            {EXPENSE_PAID_WITH_OPTIONS.filter(
+              (option) => showCardOption || option.value !== 'credit_card',
+            ).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+            {paidByOwner ? <option value="owner_paid">Owner paid</option> : null}
+          </>
+        ) : (
+          <>
+            <option value="company_account">{formatLabel('company_account')}</option>
+            <option value="cash">Cash</option>
+            {showCardOption ? <option value="credit_card">Credit card</option> : null}
+            {extraMethods.map((method) => (
+              <option key={method} value={method}>
+                {formatLabel(method)}
+              </option>
+            ))}
+          </>
+        )}
       </select>
       {showCardOption && paymentMethod === 'credit_card' ? (
         <select
@@ -66,6 +128,8 @@ export function PaidWithSelect({
             onChange({
               payment_method: 'credit_card',
               card_last4: event.target.value || null,
+              paid_by_resident: false,
+              paid_by_owner: false,
             })
           }
         >

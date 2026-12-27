@@ -356,7 +356,7 @@ export function DashboardPage() {
         <div>
           <h2 className="page-heading">Dashboard</h2>
           <p className="page-desc">
-            Portfolio overview for {period.label} — deposits, expenses, alerts, and activity.
+            Portfolio overview for {period.label} — advances, expenses, alerts, and activity.
           </p>
         </div>
 
@@ -451,10 +451,10 @@ export function DashboardPage() {
           }
         >
           <Card
-            title="Deposits"
+            title="Advances"
             value={formatCurrency(depositTotal)}
             subtitle={`${depositSummaryQuery.data!.deposit_count} in ${period.label}`}
-            tooltip="Deposit total for the selected period. Click to open Transactions."
+            tooltip="Advance total for the selected period. Click to open Transactions."
           />
         </button>
         <button
@@ -490,14 +490,14 @@ export function DashboardPage() {
             title="Net position"
             value={formatCurrency(netTotal)}
             subtitle="Company float for period"
-            tooltip="Deposits minus expenses (company float) for this period."
+            tooltip="Advances minus expenses (company float) for this period."
           />
         </button>
         <Card
           title="Transactions"
           value={totalTransactions}
-          subtitle={`${depositSummaryQuery.data!.property_count} properties with deposits`}
-          tooltip="Deposit + expense count in this period."
+          subtitle={`${depositSummaryQuery.data!.property_count} properties with advances`}
+          tooltip="Advance + expense count in this period."
         />
         <button type="button" className="text-left" onClick={() => navigate('/alerts')}>
           <Card
@@ -513,10 +513,10 @@ export function DashboardPage() {
         </button>
         {gapsQuery.data && gapsQuery.data.length > 0 ? (
           <Card
-            title="Missing deposits"
+            title="Missing advances"
             value={gapsQuery.data.length}
             subtitle={`Across ${period.label}`}
-            tooltip="Expected deposits not found in this period."
+            tooltip="Expected advances not found in this period."
           />
         ) : null}
       </section>
@@ -526,7 +526,7 @@ export function DashboardPage() {
         <div className="section-header flex items-start justify-between gap-3">
           <div>
             <h3 className="section-title">Recent activity — {period.label}</h3>
-            <p className="section-subtitle">Latest deposits and expenses in the selected period.</p>
+            <p className="section-subtitle">Latest advances and expenses in the selected period.</p>
           </div>
           <Link
             to="/transactions"
@@ -656,12 +656,12 @@ export function DashboardPage() {
       <section>
         <div className="mb-3">
           <h3 className="section-title">
-            <Tooltip content="Per-property activity and expected deposit status for this period.">
+            <Tooltip content="Per-property activity and expected advance status for this period.">
               Property health
             </Tooltip>
           </h3>
           <p className="section-subtitle">
-            Properties with deposits, expenses, or missing expected deposits in {period.label}.
+            Properties with advances, expenses, or missing expected advances in {period.label}.
           </p>
         </div>
         {propertiesQuery.isLoading || periodFloatQuery.isLoading ? (
@@ -690,10 +690,10 @@ export function DashboardPage() {
                   <Tooltip
                     content={
                       item.depositStatus === 'ok'
-                        ? 'Expected deposits found for this period.'
+                        ? 'Expected advances found for this period.'
                         : item.depositStatus === 'missing'
-                          ? 'Expected deposits missing for all months in this period.'
-                          : 'Some expected deposits are missing in this period.'
+                          ? 'Expected advances missing for all months in this period.'
+                          : 'Some expected advances are missing in this period.'
                     }
                     hideHint
                   >
@@ -705,7 +705,7 @@ export function DashboardPage() {
                 <div className="mt-4 grid grid-cols-3 gap-2 text-sm">
                   <div>
                     <p className="text-xs text-muted">
-                      <Tooltip content="Company-float deposits in this period.">Deposits</Tooltip>
+                      <Tooltip content="Company-float advances in this period.">Advances</Tooltip>
                     </p>
                     <p>
                       <MoneyValue amount={item.depositTotal} />
@@ -719,7 +719,7 @@ export function DashboardPage() {
                   </div>
                   <div>
                     <p className="text-xs text-muted">
-                      <Tooltip content="Deposits minus expenses.">Balance</Tooltip>
+                      <Tooltip content="Advances minus expenses.">Balance</Tooltip>
                     </p>
                     <p>
                       <MoneyValue amount={item.net} />
@@ -728,10 +728,10 @@ export function DashboardPage() {
                 </div>
                 {item.gapCount > 0 ? (
                   <p className="mt-3 text-xs text-caution">
-                    {item.gapCount} missing expected deposit(s) in period
+                    {item.gapCount} missing expected advance(s) in period
                   </p>
                 ) : (
-                  <p className="mt-3 text-xs text-muted">Expected deposits on track</p>
+                  <p className="mt-3 text-xs text-muted">Expected advances on track</p>
                 )}
               </Link>
             ))}
@@ -813,19 +813,19 @@ export function DashboardPage() {
         )}
       </section>
 
-      {/* Missing deposits — only when expected-deposit rules produce gaps */}
+      {/* Missing advances — only when expected-advance rules produce gaps */}
       {gapsQuery.data && gapsQuery.data.length > 0 ? (
         <section className="panel">
           <div className="section-header">
             <h3 className="section-title">
-              <Tooltip content="Expected deposits not found for properties in this period.">
-                Missing expected deposits
+              <Tooltip content="Expected advances not found for properties in this period.">
+                Missing expected advances
               </Tooltip>
               {' — '}
               {period.label}
             </h3>
             <p className="section-subtitle">
-              Properties where the expected deposit was not received.
+              Properties where the expected advance was not received.
             </p>
           </div>
           <div className="overflow-x-auto">
@@ -879,7 +879,7 @@ export function DashboardPage() {
         <div className="section-header flex items-start justify-between gap-3">
           <div>
             <h3 className="section-title">Owner overview — {period.label}</h3>
-            <p className="section-subtitle">Deposits, expenses, and net per owner in this period.</p>
+            <p className="section-subtitle">Advances, expenses, and net per owner in this period.</p>
           </div>
           <Link to="/owners" className="btn-secondary text-sm">
             View owners
@@ -892,7 +892,7 @@ export function DashboardPage() {
                 <tr>
                   <th className="px-5 py-3 font-medium">Owner</th>
                   <th className="px-5 py-3 font-medium">Properties</th>
-                  <th className="px-5 py-3 font-medium">Deposits</th>
+                  <th className="px-5 py-3 font-medium">Advances</th>
                   <th className="px-5 py-3 font-medium">Expenses</th>
                   <th className="px-5 py-3 font-medium">Net</th>
                 </tr>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { VerifySpinner } from '../verifyGroups';
 
 /**
@@ -12,6 +12,7 @@ export function ConfirmButton({
   disabled = false,
   pending = false,
   className = 'btn-secondary text-xs',
+  icon,
 }: {
   label: string;
   confirmLabel?: string;
@@ -19,6 +20,8 @@ export function ConfirmButton({
   disabled?: boolean;
   pending?: boolean;
   className?: string;
+  /** When set, the first click is an icon button. A second click confirms. */
+  icon?: ReactNode;
 }) {
   const [armed, setArmed] = useState(false);
 
@@ -34,11 +37,31 @@ export function ConfirmButton({
     return (
       <button
         type="button"
-        className={className}
+        className={icon ? 'btn-icon' : className}
         disabled={disabled}
         onClick={() => setArmed(true)}
+        aria-label={label}
+        title={label}
       >
-        {label}
+        {icon ?? label}
+      </button>
+    );
+  }
+
+  if (icon) {
+    return (
+      <button
+        type="button"
+        className="btn-icon border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-700 dark:text-rose-300 dark:hover:bg-rose-950/40"
+        disabled={disabled}
+        aria-label={confirmLabel}
+        title={confirmLabel}
+        onClick={() => {
+          setArmed(false);
+          onConfirm();
+        }}
+      >
+        {icon}
       </button>
     );
   }

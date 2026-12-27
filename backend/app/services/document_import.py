@@ -24,7 +24,6 @@ from app.models.bank_account import BankAccount
 from app.models.deposit import Deposit
 from app.models.expense import (
     EXPENSE_CATEGORIES,
-    EXPENSE_SOURCES,
     PAYMENT_METHODS,
     Expense,
 )
@@ -337,7 +336,7 @@ class DocumentImportService:
                 warnings.append(
                     FieldWarning(
                         field="amount",
-                        message="Possible duplicate deposit already in the system.",
+                        message="Possible duplicate advance already in the system.",
                         severity="warning",
                     )
                 )
@@ -422,7 +421,7 @@ class DocumentImportService:
         amount = self._parse_optional_amount(row.get("amount"), warnings)
         currency = self._optional_str(row.get("currency")) or self.settings.default_currency
         category = self._optional_str(row.get("category")) or "other"
-        source = self._optional_str(row.get("source")) or "manual_company"
+        source = self._optional_str(row.get("source")) or ""
         payment_method = self._optional_str(row.get("payment_method")) or "company_account"
         vendor_name = self._optional_str(row.get("vendor_name"))
         reference = self._optional_str(row.get("reference"))
@@ -433,14 +432,6 @@ class DocumentImportService:
                 FieldWarning(
                     field="category",
                     message=f"Unknown category '{category}'. Choose a valid category.",
-                    severity="warning",
-                )
-            )
-        if source not in EXPENSE_SOURCES:
-            warnings.append(
-                FieldWarning(
-                    field="source",
-                    message=f"Unknown source '{source}'. Choose a valid source.",
                     severity="warning",
                 )
             )
@@ -704,7 +695,7 @@ class DocumentImportService:
             "Use null for fields you cannot determine. "
             "If Hebrew (or other) text is garbled, unreadable, or OCR garbage, leave description null. "
             f"Allowed categories: {', '.join(EXPENSE_CATEGORIES)}. "
-            f"Allowed sources: {', '.join(EXPENSE_SOURCES)}. "
+            "source is optional free text; leave it null when the document has no source. "
             f"Allowed payment methods: {', '.join(PAYMENT_METHODS)}."
         )
 
@@ -750,6 +741,77 @@ class DocumentImportService:
         response.raise_for_status()
         data = json.loads(response.json()["choices"][0]["message"]["content"])
         return self._draft_from_llm(data, ctx, pdf_text=pdf_text)
+
+    def extract_from_page_images(
+        self,
+        pages: list[tuple[bytes, str]],
+        ctx: AnalyzeContext,
+    ) -> TransactionDraft:
+        """Send rendered PDF page images to the vision model."""
+        catalog = self._property_catalog()
+        catalog_json = json.dumps(catalog, ensure_ascii=False)
+        type_instruction = (
+            "Detect whether this is a deposit (money received / rent / bank credit) "
+            "or an expense (receipt / invoice / bill / payment out). "
+            "Set transaction_type accordingly."
+            if ctx.auto_detect_type
+            else f"Transaction type is {ctx.transaction_type}."
+        )
+        system_prompt = (
+            "Extract a single property finance transaction from the document. "
+            "Return JSON with keys: "
+            "transaction_type (deposit|expense), "
+            "transaction_date (YYYY-MM-DD or null), amount (number or null), "
+            "currency (3-letter code), reference, description, vendor_name, category, source, "
+            "payment_method, account_number, "
+            "matched_property_id (UUID string from catalog or null), "
+            "matched_client_prop_id, matched_property_name, matched_owner_name, "
+            "confidence (high|medium|low), missing_fields (array of strings), "
+            "match_reason (short string). "
+            f"{type_instruction} "
+            "Match the document to the most likely property/client from the catalog using "
+            "property name, owner name, address, client_prop_id, or bank account number. "
+            "Use null for fields you cannot determine. "
+            "If Hebrew (or other) text is garbled, unreadable, or OCR garbage, leave description null. "
+            f"Allowed categories: {', '.join(EXPENSE_CATEGORIES)}. "
+            "source is optional free text; leave it null when the document has no source. "
+            f"Allowed payment methods: {', '.join(PAYMENT_METHODS)}."
+        )
+        user_content: list[dict] = [
+            {
+                "type": "text",
+                "text": (
+                    "Extract transaction details from these scanned receipt pages and match the client/property.\n"
+                    f"Known properties catalog:\n{catalog_json}"
+                ),
+            }
+        ]
+        for content, mime_type in pages:
+            encoded = base64.b64encode(content).decode("ascii")
+            user_content.append(
+                {
+                    "type": "image_url",
+                    "image_url": {"url": f"data:{mime_type};base64,{encoded}"},
+                }
+            )
+        payload = {
+            "model": self.settings.llm_model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_content},
+            ],
+            "response_format": {"type": "json_object"},
+            "temperature": 0,
+        }
+        response = httpx.post(
+            f"{self.settings.llm_base_url.rstrip('/')}/chat/completions",
+            headers={"Authorization": f"Bearer {self.settings.llm_api_key}"},
+            json=payload,
+            timeout=90.0,
+        )
+        response.raise_for_status()
+        data = json.loads(response.json()["choices"][0]["message"]["content"])
+        return self._draft_from_llm(data, ctx)
 
     def _draft_from_text_hints(self, text: str, ctx: AnalyzeContext) -> TransactionDraft:
         """Best-effort extraction without LLM using PDF text + DB matching."""
@@ -823,7 +885,7 @@ class DocumentImportService:
             # Never dump raw PDF extract into Notes — Hebrew PDFs often decode as glyph soup.
             description=None,
             category="other" if txn_type == "expense" else None,
-            source="manual_company" if txn_type == "expense" else None,
+            source=None,
             payment_method="company_account" if txn_type == "expense" else None,
             confidence="low",
             extra_warnings=warnings,
@@ -913,7 +975,7 @@ class DocumentImportService:
             reference=self._optional_str(data.get("reference")),
             description=self._readable_notes(self._optional_str(data.get("description"))),
             category=self._optional_str(data.get("category")) or "other",
-            source=self._optional_str(data.get("source")) or "manual_company",
+            source=self._optional_str(data.get("source")) or "",
             payment_method=self._optional_str(data.get("payment_method")) or "company_account",
             confidence=confidence,  # type: ignore[arg-type]
             extra_warnings=warnings,
@@ -1256,8 +1318,11 @@ class DocumentImportService:
             bank_account = self.db.get(BankAccount, bank_account_id)
             if not bank_account:
                 raise HTTPException(status_code=400, detail="Invalid bank_account_id")
-        elif draft.source not in {"bank_statement", "credit_card"}:
-            raise HTTPException(status_code=400, detail="bank_account_id is required for deposits")
+        elif not (
+            (draft.import_key or "").startswith(("bank:", "cc:"))
+            or draft.source in {"bank_statement", "credit_card"}
+        ):
+            raise HTTPException(status_code=400, detail="bank_account_id is required for advances")
 
         force_create = draft.is_duplicate and draft.user_action == "add"
         if bank_account_id and not force_create:
@@ -1284,7 +1349,8 @@ class DocumentImportService:
             currency=draft.currency or self.settings.default_currency,
             reference=draft.reference,
             description=self._readable_notes(draft.description),
-            source=draft.source or "file_upload",
+            source=(draft.source or "").strip(),
+            invoice_number=(draft.reference or "").strip() or None,
             receipt_ref=str(document.id),
             source_file=document.filename,
             import_key=import_key,
@@ -1300,15 +1366,15 @@ class DocumentImportService:
             raise HTTPException(status_code=400, detail="property_id is required")
         if not draft.transaction_date or not draft.amount:
             raise HTTPException(status_code=400, detail="transaction_date and amount are required")
-        if not draft.category or not draft.source or not draft.payment_method:
+        if not draft.category or not draft.payment_method:
             raise HTTPException(
                 status_code=400,
-                detail="category, source, and payment_method are required",
+                detail="category and payment_method are required",
             )
 
         _validate_expense_enums(
             category=draft.category,
-            source=draft.source,
+            source=draft.source or "",
             payment_method=draft.payment_method,
         )
 
@@ -1323,11 +1389,12 @@ class DocumentImportService:
             amount=draft.amount,
             currency=draft.currency or self.settings.default_currency,
             category=draft.category,
-            source=draft.source,
+            source=(draft.source or "").strip(),
             payment_method=draft.payment_method,
             vendor_name=draft.vendor_name,
             reference=draft.reference,
             description=self._readable_notes(draft.description),
+            invoice_number=(draft.reference or "").strip() or None,
             receipt_ref=str(document.id),
             source_file=document.filename,
             import_key=import_key,

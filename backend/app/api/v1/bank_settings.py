@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.core.admin_auth import require_admin
+from app.core.user_auth import require_user
 from app.core.errors import client_error_detail
 from app.models.bank_reconcile_session import BankReconcileSession
 from app.models.cc_reconcile_session import CcReconcileSession
@@ -31,7 +32,9 @@ from app.services import cc_reconcile as cc_reconcile_service
 from app.services import verification_workspace as verification_workspace_service
 from app.services.bank_reconcile_gap import parse_bank_statement_balance, sum_bank_scoped_nets
 
-router = APIRouter(prefix="/bank-settings", tags=["bank-settings"])
+router = APIRouter(
+    prefix="/bank-settings", tags=["bank-settings"], dependencies=[Depends(require_user)]
+)
 
 
 def _to_read(db, *, bank_account_id=None) -> CompanyBankSettingsRead:

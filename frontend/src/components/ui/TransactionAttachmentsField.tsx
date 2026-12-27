@@ -11,11 +11,13 @@ export function TransactionAttachmentsField({
   transactionId,
   pendingFiles = [],
   onPendingFilesChange,
+  onReceiptFiles,
 }: {
   kind: TransactionKind;
   transactionId?: string | null;
   pendingFiles?: File[];
   onPendingFilesChange?: (files: File[]) => void;
+  onReceiptFiles?: (files: File[]) => Promise<void> | void;
 }) {
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -48,16 +50,29 @@ export function TransactionAttachmentsField({
   const saved = savedQuery.data ?? [];
   const busy = addMutation.isPending || removeMutation.isPending;
 
-  function addLocal(files: FileList | null) {
-    if (!files?.length) return;
-    const next = [...pendingFiles, ...Array.from(files)];
+  function addLocal(files: File[]) {
+    if (!files.length) return;
+    const next = [...pendingFiles, ...files];
     onPendingFilesChange?.(next);
   }
 
-  async function addSaved(files: FileList | null) {
-    if (!files?.length || !transactionId) return;
-    for (const file of Array.from(files)) {
+  async function addSaved(files: File[]) {
+    if (!files.length || !transactionId) return;
+    for (const file of files) {
       await addMutation.mutateAsync(file);
+    }
+  }
+
+  async function handleChosen(fileList: FileList | null) {
+    if (!fileList?.length) return;
+    const files = Array.from(fileList);
+    if (onReceiptFiles) {
+      await onReceiptFiles(files);
+    }
+    if (transactionId) {
+      await addSaved(files);
+    } else {
+      addLocal(files);
     }
   }
 
@@ -120,11 +135,7 @@ export function TransactionAttachmentsField({
         className="sr-only"
         onChange={(event) => {
           const files = event.target.files;
-          if (transactionId) {
-            void addSaved(files);
-          } else {
-            addLocal(files);
-          }
+          void handleChosen(files);
           event.target.value = '';
         }}
       />

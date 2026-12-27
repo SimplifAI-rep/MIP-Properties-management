@@ -14,15 +14,15 @@ import { aiIntentToTransactionsState } from '../utils/transactionsNav';
 import { looksLikeTransactionList, toTransaction } from '../utils/transactionView';
 
 const EXAMPLE_PROMPTS = [
-  'Show all deposits for Rothschild 12 in Q1 2026',
-  'Which properties had no deposit in March 2026?',
-  'Total deposits per owner this year',
+  'Show all advances for Rothschild 12 in Q1 2026',
+  'Which properties had no advance in March 2026?',
+  'Total advances per owner this year',
   'What were the electricity expenses in January 2026?',
   'Total expenses per property this year',
   'How many expenses were recorded in 2026?',
   'Show transactions from source file Bank Account example.xlsx',
   'List incomplete imports that need review',
-  'Show rental income deposits this year',
+  'Show rental income advances this year',
   'List He/She paid expenses in 2026',
   'Show credit card expenses from July 2026',
   'Expenses for Prop ID BUFFER',
@@ -98,7 +98,7 @@ export function AIQueryPage() {
     <div className="space-y-6">
       <div>
         <h2 className="page-heading">
-          <Tooltip content="Ask natural-language questions over deposits and expenses.">
+          <Tooltip content="Ask natural-language questions over advances and expenses.">
             AI Query
           </Tooltip>
         </h2>
@@ -136,7 +136,7 @@ export function AIQueryPage() {
             type="text"
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
-            placeholder="Ask about deposits, expenses, or transactions…"
+            placeholder="Ask about advances, expenses, or transactions…"
             className="field flex-1 text-sm"
           />
           <button
@@ -167,10 +167,12 @@ export function AIQueryPage() {
             <h3 className="section-title">Answer</h3>
             <p className="mt-2 body-text">{result.answer}</p>
             <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-              <Tooltip content="Data area used for the answer: deposits, expenses, or mixed transactions.">
+              <Tooltip content="Data area used for the answer: advances, expenses, or mixed transactions.">
                 Domain
               </Tooltip>
-              : {result.query_used.domain ?? 'deposits'}
+              : {(result.query_used.domain ?? 'deposits') === 'deposits'
+                ? 'advances'
+                : result.query_used.domain}
               <span aria-hidden>·</span>
               <Tooltip content="Parsed report shape used to fetch the answer.">
                 Query type

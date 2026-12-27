@@ -41,7 +41,9 @@ export interface Transaction {
   company: string | null;
   payment_method?: string | null;
   source?: string | null;
+  created_at?: string | null;
   receipt_ref?: string | null;
+  invoice_number?: string | null;
   attachments?: Attachment[];
   source_file?: string | null;
   balance_after?: string | null;

@@ -372,6 +372,7 @@ def apply_expense_list_filters(
             or_(
                 Expense.description.ilike(pattern),
                 Expense.vendor_name.ilike(pattern),
+                Expense.invoice_number.ilike(pattern),
             )
         )
     if apply_company_float_default or (

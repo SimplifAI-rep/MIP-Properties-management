@@ -38,7 +38,7 @@ function formatOwnerFeedback(owner: OwnerSummary): string {
         ? owner.client_prop_ids.join(', ')
         : owner.property_count
     }`,
-    `Deposits: ${owner.total_deposits} (${owner.deposit_count})`,
+    `Advances: ${owner.total_deposits} (${owner.deposit_count})`,
     `Expenses: ${owner.total_expenses} (${owner.expense_count})`,
     `Balance: ${owner.balance}`,
   ].join('\n');
@@ -95,7 +95,7 @@ function OwnerExpandedDetails({
               </span>
             ) : null}
             <span className="text-base text-slate-600 dark:text-slate-300">
-              Deposits:{' '}
+              Advances:{' '}
               <span className="amount-deposit text-lg font-semibold">
                 {formatCurrency(detail.total_deposits)}
               </span>
@@ -112,6 +112,7 @@ function OwnerExpandedDetails({
           </div>
           {detail.contact_email ? <p className="muted-text">{detail.contact_email}</p> : null}
           {detail.contact_phone ? <p className="muted-text">{detail.contact_phone}</p> : null}
+          {detail.note ? <p className="muted-text">Note: {detail.note}</p> : null}
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
@@ -143,7 +144,7 @@ function OwnerExpandedDetails({
                   </p>
                   {property.address ? <p className="muted-text">{property.address}</p> : null}
                   <p className="mt-1 text-slate-600 dark:text-slate-300">
-                    Balance: <MoneyValue amount={property.balance ?? '0'} /> · Deposits:{' '}
+                    Balance: <MoneyValue amount={property.balance ?? '0'} /> · Advances:{' '}
                     {formatCurrency(property.total_deposits)} ({property.deposit_count}) ·
                     Expenses: {formatCurrency(property.total_expenses)} ({property.expense_count})
                   </p>
@@ -182,6 +183,8 @@ export function OwnersPage() {
   const [newEmail, setNewEmail] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newNote, setNewNote] = useState('');
   const [createMessage, setCreateMessage] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -197,7 +200,9 @@ export function OwnersPage() {
       setNewName('');
       setNewEmail('');
       setNewPhone('');
+      setNewNote('');
       setEditingId(null);
+      setShowCreateForm(false);
       setCreateMessage(`Added ${created.name}.`);
       setCreateError(null);
     },
@@ -213,7 +218,12 @@ export function OwnersPage() {
       payload,
     }: {
       id: string;
-      payload: { name: string; contact_email: string | null; contact_phone: string | null };
+      payload: {
+        name: string;
+        contact_email: string | null;
+        contact_phone: string | null;
+        note: string | null;
+      };
     }) => api.updateOwner(id, payload),
     onSuccess: (updated) => {
       void queryClient.invalidateQueries({ queryKey: ['owners'] });
@@ -221,7 +231,9 @@ export function OwnersPage() {
       setNewName('');
       setNewEmail('');
       setNewPhone('');
+      setNewNote('');
       setEditingId(null);
+      setShowCreateForm(false);
       setCreateMessage(`Updated ${updated.name}.`);
       setCreateError(null);
     },
@@ -233,18 +245,22 @@ export function OwnersPage() {
 
   function startEditOwner(owner: OwnerSummary) {
     setEditingId(owner.id);
+    setShowCreateForm(true);
     setNewName(owner.name);
     setNewEmail(owner.contact_email ?? '');
     setNewPhone(owner.contact_phone ?? '');
+    setNewNote(owner.note ?? '');
     setCreateMessage(null);
     setCreateError(null);
   }
 
   function cancelEditOwner() {
     setEditingId(null);
+    setShowCreateForm(false);
     setNewName('');
     setNewEmail('');
     setNewPhone('');
+    setNewNote('');
     setCreateError(null);
   }
 
@@ -319,11 +335,59 @@ export function OwnersPage() {
       <div>
         <h2 className="page-heading">Property Owners</h2>
         <p className="page-desc">
-          View owners, their properties, and aggregated deposit and expense totals. Click a row to
+          View owners, their properties, and aggregated advance and expense totals. Click a row to
           open filtered transactions, or Details to expand under the row.
         </p>
       </div>
 
+      <div className="filter-panel">
+        <TableSearchField
+          value={search}
+          onChange={setSearch}
+          placeholder="Name, email, phone, Prop ID…"
+        />
+      </div>
+
+      <div className="filter-panel max-w-4xl md:grid-cols-2">
+        <SearchableMultiSelect
+          label="Owner status"
+          tip="Active owners have at least one active property. Inactive means every linked property is inactive."
+          options={ownerStatusOptions}
+          selected={ownerStatuses}
+          onChange={(next) => {
+            setOwnerStatuses(next as OwnerStatusFilter[]);
+            setOwnerFilterIds([]);
+          }}
+          placeholder="All statuses"
+          searchPlaceholder="Search status…"
+        />
+        <SearchableMultiSelect
+          label="Filter owners"
+          tip="Show only selected owners in the table."
+          options={ownerOptions}
+          selected={ownerFilterIds}
+          onChange={setOwnerFilterIds}
+          placeholder="All owners"
+          searchPlaceholder="Search owner…"
+        />
+      </div>
+
+      <div className="flex justify-end">
+        {showCreateForm ? null : (
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              cancelEditOwner();
+              setShowCreateForm(true);
+            }}
+          >
+            Add
+          </button>
+        )}
+      </div>
+
+      {showCreateForm ? (
       <section className="panel p-4 sm:p-5 space-y-3">
         <h3 className="section-title text-sm">{editingId ? 'Edit owner' : 'Add an owner'}</h3>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]">
@@ -355,6 +419,15 @@ export function OwnersPage() {
               placeholder="Phone"
             />
           </label>
+          <label className="text-sm sm:col-span-2">
+            <span className="label-text">Note (optional)</span>
+            <input
+              className="field"
+              value={newNote}
+              onChange={(event) => setNewNote(event.target.value)}
+              placeholder="Note"
+            />
+          </label>
           <div className="flex items-end gap-2">
             <button
               type="button"
@@ -371,6 +444,7 @@ export function OwnersPage() {
                   name,
                   contact_email: newEmail.trim() || null,
                   contact_phone: newPhone.trim() || null,
+                  note: newNote.trim() || null,
                 };
                 if (editingId) {
                   updateMutation.mutate({ id: editingId, payload });
@@ -387,45 +461,15 @@ export function OwnersPage() {
                   ? 'Save owner'
                   : 'Add owner'}
             </button>
-            {editingId ? (
-              <button type="button" className="btn-secondary" onClick={cancelEditOwner}>
-                Cancel
-              </button>
-            ) : null}
+            <button type="button" className="btn-secondary" onClick={cancelEditOwner}>
+              Cancel
+            </button>
           </div>
         </div>
         {createMessage ? <p className="text-sm text-positive">{createMessage}</p> : null}
         {createError ? <p className="text-sm text-negative">{createError}</p> : null}
       </section>
-
-      <div className="filter-panel max-w-4xl md:grid-cols-3">
-        <TableSearchField
-          value={search}
-          onChange={setSearch}
-          placeholder="Name, email, phone, Prop ID…"
-        />
-        <SearchableMultiSelect
-          label="Owner status"
-          tip="Active owners have at least one active property. Inactive means every linked property is inactive."
-          options={ownerStatusOptions}
-          selected={ownerStatuses}
-          onChange={(next) => {
-            setOwnerStatuses(next as OwnerStatusFilter[]);
-            setOwnerFilterIds([]);
-          }}
-          placeholder="All statuses"
-          searchPlaceholder="Search status…"
-        />
-        <SearchableMultiSelect
-          label="Filter owners"
-          tip="Show only selected owners in the table."
-          options={ownerOptions}
-          selected={ownerFilterIds}
-          onChange={setOwnerFilterIds}
-          placeholder="All owners"
-          searchPlaceholder="Search owner…"
-        />
-      </div>
+      ) : null}
 
       <section className="panel overflow-hidden">
         <div className="overflow-x-auto">
@@ -443,7 +487,7 @@ export function OwnersPage() {
                 </th>
                 <th className="px-5 py-3 font-medium">
                   <Tooltip content="Company-float inflow across linked properties. Rental income is excluded.">
-                    Deposits
+                    Advances
                   </Tooltip>
                 </th>
                 <th className="px-5 py-3 font-medium">

@@ -2,14 +2,21 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { RequireAdmin } from './components/RequireAdmin';
+import { RequireUser } from './components/RequireUser';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { AIQueryPage } from './pages/AIQueryPage';
 import { AdminBankSettingsPage } from './pages/AdminBankSettingsPage';
+import { AdminUsersPage } from './pages/AdminUsersPage';
 import { AlertRulesPage } from './pages/AlertRulesPage';
 import { AlertsPage } from './pages/AlertsPage';
+import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DataImportPage } from './pages/DataImportPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { InvitePage } from './pages/InvitePage';
+import { LoginPage } from './pages/LoginPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { TransactionsPage } from './pages/TransactionsPage';
 import { CreditCardsPage } from './pages/CreditCardsPage';
 import { NextCyclePage } from './pages/NextCyclePage';
@@ -36,7 +43,28 @@ export default function App() {
           <ErrorBoundary>
             <BrowserRouter>
               <Routes>
-                <Route element={<AppShell />}>
+                <Route path="login" element={<LoginPage />} />
+                <Route path="invite" element={<InvitePage />} />
+                <Route path="confirm-email" element={<ConfirmEmailPage />} />
+                <Route path="forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="reset-password" element={<ResetPasswordPage />} />
+                <Route
+                  path="admin/users"
+                  element={
+                    <RequireAdmin>
+                      <div className="mx-auto max-w-3xl px-4 py-8">
+                        <AdminUsersPage />
+                      </div>
+                    </RequireAdmin>
+                  }
+                />
+                <Route
+                  element={
+                    <RequireUser>
+                      <AppShell />
+                    </RequireUser>
+                  }
+                >
                   <Route index element={<DashboardPage />} />
                   <Route path="properties" element={<PropertiesPage />} />
                   <Route path="owners" element={<OwnersPage />} />

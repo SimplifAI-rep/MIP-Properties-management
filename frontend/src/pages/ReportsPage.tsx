@@ -23,10 +23,7 @@ import {
   syncPropertyIdsFromPropIds,
   useOwnerPropertyFilterOptions,
 } from '../hooks/useOwnerPropertyFilterOptions';
-import {
-  EXPENSE_SOURCES as SOURCES,
-  SECTION_SUGGESTIONS,
-} from '../constants/expenseOptions';
+import { SECTION_SUGGESTIONS } from '../constants/expenseOptions';
 import { formatLabel } from '../utils/formatLabel';
 import { validationError } from '../utils/errors';
 import { downloadCsv, ownerCsvFilename } from '../utils/downloadCsv';
@@ -243,10 +240,18 @@ export function ReportsPage() {
     return merged.map((value) => ({ value, label: value }));
   }, [items]);
 
-  const sourceOptions = useMemo(
-    () => SOURCES.map((value) => ({ value, label: label(value) })),
-    [],
-  );
+  const sourceOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const row of depositsQuery.data?.items ?? []) {
+      if (row.source) names.add(row.source);
+    }
+    for (const row of expensesQuery.data?.items ?? []) {
+      if (row.source) names.add(row.source);
+    }
+    return [...names]
+      .sort((a, b) => a.localeCompare(b))
+      .map((value) => ({ value, label: label(value) }));
+  }, [depositsQuery.data, expensesQuery.data]);
 
   const sourceFileOptions = useMemo(() => {
     const names = new Set<string>();
@@ -518,7 +523,7 @@ export function ReportsPage() {
               />
               <SearchableMultiSelect
                 label="Type"
-                tip="Deposit/Expense match Excel Inflow/Amount. Rental, He/She, Owner paid, Bank statement, Nearly CC, and Created from verification are separate lanes you can filter."
+                tip="Advance/Expense match Excel Inflow/Amount. Rental, He/She, Owner paid, Bank statement, Nearly CC, and Created from verification are separate lanes you can filter."
                 options={TYPE_FILTER_OPTIONS}
                 selected={kinds}
                 onChange={(next) => patchFilters({ kinds: next as TypeFilterKind[] })}

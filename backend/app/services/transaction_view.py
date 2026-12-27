@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.schemas import TransactionRead
+from app.services.bank_statement_origin import is_bank_statement_row
 
 
 def _expense_notes(item: dict[str, Any]) -> str | None:
@@ -42,7 +43,9 @@ def deposit_dict_to_transaction(item: dict[str, Any]) -> dict[str, Any]:
         company=None,
         payment_method=None,
         source=source,
+        created_at=item.get("created_at"),
         receipt_ref=item.get("receipt_ref"),
+        invoice_number=item.get("invoice_number"),
         attachments=item.get("attachments") or [],
         source_file=item.get("source_file"),
         balance_after=item.get("balance_after"),
@@ -55,7 +58,8 @@ def deposit_dict_to_transaction(item: dict[str, Any]) -> dict[str, Any]:
         paid_by_owner=None,
         paid_by_company=None,
         ledger_column=None,
-        from_bank_statement=source == "bank_statement",
+        from_bank_statement=bool(item.get("from_bank_statement"))
+        or is_bank_statement_row(source=source, import_key=item.get("import_key")),
         transaction_ref=item.get("transaction_ref"),
         bank_verified_at=item.get("bank_verified_at"),
         bank_asmachta=item.get("bank_asmachta"),
@@ -84,7 +88,9 @@ def expense_dict_to_transaction(item: dict[str, Any]) -> dict[str, Any]:
         company=item.get("vendor_name") or item.get("company"),
         payment_method=item.get("payment_method"),
         source=source,
+        created_at=item.get("created_at"),
         receipt_ref=item.get("receipt_ref"),
+        invoice_number=item.get("invoice_number"),
         attachments=item.get("attachments") or [],
         source_file=item.get("source_file"),
         balance_after=item.get("balance_after"),
@@ -95,7 +101,8 @@ def expense_dict_to_transaction(item: dict[str, Any]) -> dict[str, Any]:
         paid_by_owner=bool(item.get("paid_by_owner")),
         paid_by_company=bool(item.get("paid_by_company")),
         ledger_column=item.get("ledger_column"),
-        from_bank_statement=source == "bank_statement",
+        from_bank_statement=bool(item.get("from_bank_statement"))
+        or is_bank_statement_row(source=source, import_key=item.get("import_key")),
         transaction_ref=item.get("transaction_ref"),
         bank_verified_at=item.get("bank_verified_at"),
         bank_asmachta=item.get("bank_asmachta"),

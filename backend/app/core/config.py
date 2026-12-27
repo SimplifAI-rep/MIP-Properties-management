@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     # (derived from ADMIN_PASSWORD) so current logins stay valid until you set this.
     admin_token_secret: str = ""
 
+    # Public site URL used in invite, confirm, and password-reset emails.
+    app_public_url: str = "http://localhost:5173"
+    user_session_hours: float = 12.0
+    # Local only: log invite/reset links when SMTP is missing or for debugging.
+    auth_dev_log_links: bool = False
+
     # FastAPI /docs. Default on so current local and live behavior stays the same.
     # Set ENABLE_API_DOCS=false later in production when you choose to hide the map.
     enable_api_docs: bool = True

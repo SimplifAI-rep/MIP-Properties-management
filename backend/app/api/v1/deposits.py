@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.core.user_auth import require_user
 from app.schemas import (
     AttachmentRead,
     DepositCreate,
@@ -29,7 +30,7 @@ from app.services.holding import write_off_awaiting_to_buffer
 from app.models.deposit import Deposit
 from app.models.owner import Owner
 
-router = APIRouter(prefix="/deposits", tags=["deposits"])
+router = APIRouter(prefix="/deposits", tags=["deposits"], dependencies=[Depends(require_user)])
 
 
 @router.get("", response_model=DepositListResponse)
@@ -52,6 +53,8 @@ def get_deposits(
     review_reason: str | None = None,
     is_rental_income: bool | None = None,
     include_running_balance: bool = Query(True),
+    sort_by: str | None = Query(None, pattern="^(transaction_date|created_at)$"),
+    sort_dir: str | None = Query(None, pattern="^(asc|desc)$"),
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=2000),
     db: Session = Depends(get_db),
@@ -76,6 +79,8 @@ def get_deposits(
         page=page,
         page_size=page_size,
         include_running_balance=include_running_balance,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
     )
     return DepositListResponse(
         items=items, total=total, page=page, page_size=page_size
@@ -193,7 +198,7 @@ def write_off_deposit_to_buffer(
 ) -> DepositRead:
     deposit = db.get(Deposit, deposit_id)
     if deposit is None:
-        raise HTTPException(status_code=404, detail="Deposit not found")
+        raise HTTPException(status_code=404, detail="Advance not found")
     try:
         buffer = write_off_awaiting_to_buffer(db, deposit)
     except ValueError as exc:

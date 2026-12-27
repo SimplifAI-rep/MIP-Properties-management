@@ -4,10 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
+from app.core.user_auth import require_user
 from app.schemas import CreditCardCreate, CreditCardRead, CreditCardUpdate
 from app.services import credit_cards as credit_cards_service
 
-router = APIRouter(prefix="/credit-cards", tags=["credit-cards"])
+router = APIRouter(
+    prefix="/credit-cards", tags=["credit-cards"], dependencies=[Depends(require_user)]
+)
 
 
 def _to_read(db, account) -> CreditCardRead:

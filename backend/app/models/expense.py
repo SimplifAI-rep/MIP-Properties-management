@@ -46,6 +46,7 @@ PAYMENT_METHODS = (
     "owner_personal",
     "company_account",
     "cash",
+    "check",
 )
 
 
@@ -83,13 +84,15 @@ class Expense(Base, TimestampMixin):
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="ILS")
     # Free-text allowed (client Section values); preferred enums above for UI filters
     category: Mapped[str] = mapped_column(String(255), nullable=False)
-    source: Mapped[str] = mapped_column(String(50), nullable=False)
+    source: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     payment_method: Mapped[str] = mapped_column(String(50), nullable=False)
     vendor_name: Mapped[str | None] = mapped_column(String(255))
     reference: Mapped[str | None] = mapped_column(String(100))
     description: Mapped[str | None] = mapped_column(Text)
     notes: Mapped[str | None] = mapped_column(Text)
     receipt_ref: Mapped[str | None] = mapped_column(String(100))
+    # Optional Excel Reciept / invoice number. Separate from receipt_ref file links.
+    invoice_number: Mapped[str | None] = mapped_column(String(100))
     reconciled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # True when Excel "He/She paid" — resident paid directly (not company float)
     paid_by_resident: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

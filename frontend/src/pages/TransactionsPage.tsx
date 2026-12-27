@@ -2,7 +2,13 @@ import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from
 import { useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
-import type { DepositCreate, ExpenseCreate, Transaction, TransactionKind } from '../types';
+import type {
+  DepositCreate,
+  ExpenseCreate,
+  ReceiptOcrResult,
+  Transaction,
+  TransactionKind,
+} from '../types';
 import {
   TransactionDisplayCells,
   TransactionTableColgroup,
@@ -27,6 +33,12 @@ import { Tooltip } from '../components/ui/Tooltip';
 import { OwnerPropertyFields } from '../components/ui/OwnerPropertyFields';
 import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { TransactionAttachmentsField } from '../components/ui/TransactionAttachmentsField';
+import {
+  isReceiptFile,
+  ReceiptOcrReview,
+  type OcrCurrentValues,
+  type OcrFieldKey,
+} from '../components/ui/ReceiptOcrReview';
 import { PaidWithSelect } from '../components/ui/PaidWithSelect';
 import { TransactionUploadPanel } from '../components/TransactionUploadPanel';
 import { useFeedback } from '../context/FeedbackContext';
@@ -44,15 +56,13 @@ import {
   isCompanyFloatExpense,
   mergeAndSortTransactions,
   transactionRowClassName,
+  type TransactionSortDir,
+  type TransactionSortKey,
 } from '../utils/transactionView';
 import { matchesSearch } from '../utils/searchText';
-import {
-  EXPENSE_SOURCES as SOURCES,
-  SECTION_SUGGESTIONS,
-} from '../constants/expenseOptions';
+import { SECTION_SUGGESTIONS } from '../constants/expenseOptions';
 import { todayISO } from '../utils/dateFormat';
 import { validationError } from '../utils/errors';
-import { formatLabel } from '../utils/formatLabel';
 import { invalidateTransactionData } from '../utils/invalidateQueries';
 import {
   buildTxnListFilters,
@@ -71,10 +81,6 @@ import {
   type TypeFilterKind,
 } from '../utils/transactionTypeFilters';
 
-function label(value: string) {
-  return formatLabel(value);
-}
-
 interface TransactionEditForm {
   kind: TransactionKind;
   id: string;
@@ -87,7 +93,10 @@ interface TransactionEditForm {
   company: string;
   payment_method: string;
   card_last4: string | null;
+  paid_by_resident: boolean;
+  paid_by_owner: boolean;
   source: string;
+  invoice_number: string;
   is_rental_income: boolean;
   is_payback: boolean;
   payback_of_expense_id: string | null;
@@ -95,15 +104,36 @@ interface TransactionEditForm {
 
 const PAGE_SIZE = 50;
 
+function TrashIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <path
+        fillRule="evenodd"
+        d="M8.75 1A2.75 2.75 0 0 0 6 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 1 0 .23 1.482l.149-.022.841 10.518A2.75 2.75 0 0 0 7.596 19h4.807a2.75 2.75 0 0 0 2.742-2.53l.841-10.52.149.023a.75.75 0 0 0 .23-1.482A41.03 41.03 0 0 0 14 4.193V3.75A2.75 2.75 0 0 0 11.25 1h-2.5ZM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4ZM8.58 7.72a.75.75 0 0 0-1.5.06l.3 7.5a.75.75 0 1 0 1.5-.06l-.3-7.5Zm4.34.06a.75.75 0 1 0-1.5-.06l-.3 7.5a.75.75 0 1 0 1.5.06l.3-7.5Z"
+        clipRule="evenodd"
+      />
+    </svg>
+  );
+}
+
 function makeEmptyForm(): ExpenseCreate {
   return {
     property_id: '',
     transaction_date: todayISO(),
     amount: '',
     category: '',
-    source: 'manual_company',
+    source: '',
+    invoice_number: '',
     payment_method: 'company_account',
     card_last4: null,
+    paid_by_resident: false,
+    paid_by_owner: false,
     vendor_name: '',
     description: '',
   };
@@ -117,7 +147,8 @@ function makeEmptyDepositForm(): DepositCreate {
     currency: 'ILS',
     category: '',
   payment_method: 'company_account',
-    source: 'manual_company',
+    source: '',
+    invoice_number: '',
     vendor_name: '',
   description: '',
     is_rental_income: false,
@@ -142,7 +173,10 @@ function rowToEditForm(row: Transaction, ownerId = ''): TransactionEditForm {
     company: row.company ?? '',
     payment_method: row.payment_method || 'company_account',
     card_last4: row.card_last4 ?? null,
-    source: row.source || (row.kind === 'deposit' ? 'management_ledger' : 'manual_company'),
+    paid_by_resident: Boolean(row.paid_by_resident),
+    paid_by_owner: Boolean(row.paid_by_owner),
+    source: row.source || '',
+    invoice_number: row.invoice_number || '',
     is_rental_income: Boolean(row.is_rental_income),
     is_payback: Boolean(row.is_payback),
     payback_of_expense_id: row.payback_of_expense_id ?? null,
@@ -167,10 +201,11 @@ export function TransactionsPage() {
   const [dateFrom, setDateFrom] = useState<string | undefined>();
   const [dateTo, setDateTo] = useState<string | undefined>();
   const [sections, setSections] = useState<string[]>([]);
-  const [sources, setSources] = useState<string[]>([]);
   const [sourceFiles, setSourceFiles] = useState<string[]>([]);
   const [alertFilters, setAlertFilters] = useState<AlertFilterKind[]>([]);
   const [search, setSearch] = useState('');
+  const [sortKey, setSortKey] = useState<TransactionSortKey>('transaction_date');
+  const [sortDir, setSortDir] = useState<TransactionSortDir>('desc');
   const deferredSearch = useDeferredValue(search);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -185,6 +220,14 @@ export function TransactionsPage() {
   const [formError, setFormError] = useState<unknown>(null);
   const [editForm, setEditForm] = useState<TransactionEditForm | null>(null);
   const [editError, setEditError] = useState<unknown>(null);
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrReview, setOcrReview] = useState<{
+    target: 'expense' | 'deposit' | 'edit';
+    result: ReceiptOcrResult;
+    current: OcrCurrentValues;
+    fields: OcrFieldKey[];
+  } | null>(null);
+  const ocrWaitRef = useRef<(() => void) | null>(null);
   const [highlightId, setHighlightId] = useState<string | undefined>();
   const [highlightKind, setHighlightKind] = useState<string | undefined>();
   const highlightClearRef = useRef<number | null>(null);
@@ -258,10 +301,6 @@ export function TransactionsPage() {
       setSections(state.sections);
       setPage(1);
     }
-    if (state.sources) {
-      setSources(state.sources);
-      setPage(1);
-    }
     if (state.sourceFiles) {
       setSourceFiles(state.sourceFiles);
       setPage(1);
@@ -285,7 +324,6 @@ export function TransactionsPage() {
   const apiPropertyStatus =
     propertyStatuses.length === 1 ? propertyStatuses[0] : undefined;
   const apiSection = sections.length === 1 ? sections[0] : undefined;
-  const apiSource = sources.length === 1 ? sources[0] : undefined;
 
   const sharedFilters = buildTxnSharedFilters({
     property_id: apiPropertyId,
@@ -327,7 +365,6 @@ export function TransactionsPage() {
   const useServerPaging =
     !(includeDeposits && includeExpenses) &&
     sections.length <= 1 &&
-    sources.length <= 1 &&
     sourceFiles.length <= 1 &&
     !deferredSearch.trim();
 
@@ -369,12 +406,11 @@ export function TransactionsPage() {
   } = useOwnerPropertyFilterOptions();
 
   const expenseSummaryQuery = useQuery({
-    queryKey: ['expense-summary', sharedFilters, apiSection, apiSource, singleSourceFile],
+    queryKey: ['expense-summary', sharedFilters, apiSection, singleSourceFile],
     queryFn: () =>
       api.getExpenseSummary({
         ...sharedFilters,
         category: apiSection,
-        source: apiSource,
         source_file: singleSourceFile,
         include_all: false,
       }),
@@ -401,24 +437,22 @@ export function TransactionsPage() {
     enabled: includeDeposits && (kinds.length === 0 || kinds.includes('rental_income')),
   });
   const expenseHeSheSummaryQuery = useQuery({
-    queryKey: ['expense-summary-heshe', sharedFilters, apiSection, apiSource, singleSourceFile],
+    queryKey: ['expense-summary-heshe', sharedFilters, apiSection, singleSourceFile],
     queryFn: () =>
       api.getExpenseSummary({
         ...sharedFilters,
         category: apiSection,
-        source: apiSource,
         source_file: singleSourceFile,
         paid_by_resident: true,
       }),
     enabled: includeExpenses && (kinds.length === 0 || kinds.includes('he_she_paid')),
   });
   const expenseOwnerPaidSummaryQuery = useQuery({
-    queryKey: ['expense-summary-owner', sharedFilters, apiSection, apiSource, singleSourceFile],
+    queryKey: ['expense-summary-owner', sharedFilters, apiSection, singleSourceFile],
     queryFn: () =>
       api.getExpenseSummary({
         ...sharedFilters,
         category: apiSection,
-        source: apiSource,
         source_file: singleSourceFile,
         paid_by_owner: true,
       }),
@@ -430,6 +464,8 @@ export function TransactionsPage() {
       'deposits',
       listFilters,
       depositTypeFilter,
+      sortKey,
+      sortDir,
       useServerPaging ? 'page' : 'all',
       useServerPaging ? page : null,
     ],
@@ -438,6 +474,8 @@ export function TransactionsPage() {
         ? api.getDeposits({
             ...listFilters,
             is_rental_income: depositTypeFilter,
+            sort_by: sortKey,
+            sort_dir: sortDir,
             page,
             page_size: PAGE_SIZE,
           })
@@ -453,9 +491,10 @@ export function TransactionsPage() {
       'expenses',
       listFilters,
       apiSection,
-      apiSource,
       expenseResidentFilter,
       expenseOwnerFilter,
+      sortKey,
+      sortDir,
       useServerPaging ? 'page' : 'all',
       useServerPaging ? page : null,
     ],
@@ -464,16 +503,16 @@ export function TransactionsPage() {
         ? api.getExpenses({
             ...listFilters,
             category: apiSection,
-            source: apiSource,
             paid_by_resident: expenseResidentFilter,
             paid_by_owner: expenseOwnerFilter,
+            sort_by: sortKey,
+            sort_dir: sortDir,
             page,
             page_size: PAGE_SIZE,
           })
         : api.getAllExpenses({
             ...listFilters,
             category: apiSection,
-            source: apiSource,
             paid_by_resident: expenseResidentFilter,
             paid_by_owner: expenseOwnerFilter,
           }),
@@ -532,13 +571,16 @@ export function TransactionsPage() {
           transaction_date: payload.transaction_date || null,
           amount: payload.amount || '0',
           category: section,
-          source: payload.source || 'manual_company',
+          source: payload.source.trim(),
           payment_method: payload.payment_method || 'company_account',
           card_last4:
             payload.payment_method === 'credit_card' ? payload.card_last4 : null,
+          paid_by_resident: Boolean(payload.paid_by_resident),
+          paid_by_owner: Boolean(payload.paid_by_owner),
           vendor_name: payload.company.trim() || null,
           notes: notes || null,
           description: notes ? `${section} | ${notes}` : section,
+          invoice_number: payload.invoice_number.trim() || null,
         });
       }
       return api.updateDeposit(payload.id, {
@@ -546,6 +588,8 @@ export function TransactionsPage() {
         transaction_date: payload.transaction_date || null,
         amount: payload.amount || '0',
         description: payload.notes.trim() || null,
+        source: payload.source.trim(),
+        invoice_number: payload.invoice_number.trim() || null,
         is_rental_income: payload.is_payback ? false : payload.is_rental_income,
         is_payback: payload.is_payback,
         payback_of_expense_id: payload.is_payback
@@ -597,7 +641,7 @@ export function TransactionsPage() {
 
   const typeOptions = useMemo(
     () => [
-      { value: 'deposit', label: 'Deposit (Inflow)' },
+      { value: 'deposit', label: 'Advance (Inflow)' },
       { value: 'expense', label: 'Expense (Amount)' },
       { value: 'rental_income', label: 'Rental income' },
       { value: 'he_she_paid', label: 'He/She paid' },
@@ -659,11 +703,6 @@ export function TransactionsPage() {
     return merged.map((value) => ({ value, label: value }));
   }, [expenseSummaryQuery.data, expensesQuery.data]);
 
-  const sourceOptions = useMemo(
-    () => SOURCES.map((value) => ({ value, label: label(value) })),
-    [],
-  );
-
   const sourceFileOptions = useMemo(() => {
     const names = new Set<string>();
     for (const row of depositsQuery.data?.items ?? []) {
@@ -697,6 +736,9 @@ export function TransactionsPage() {
       let merged = mergeAndSortTransactions(
         includeDeposits ? (depositsQuery.data?.items ?? []) : [],
         includeExpenses ? (expensesQuery.data?.items ?? []) : [],
+        undefined,
+        sortKey,
+        sortDir,
       );
 
       if (kinds.length > 0) {
@@ -710,17 +752,6 @@ export function TransactionsPage() {
       if (sections.length > 1) {
         const set = new Set(sections.map((value) => value.toLowerCase()));
         merged = merged.filter((row) => set.has(row.section.toLowerCase()));
-      }
-      if (sources.length > 1) {
-        const sourceSet = new Set(sources);
-        const expenseSourceById = new Map(
-          (expensesQuery.data?.items ?? []).map((row) => [row.id, row.source]),
-        );
-        merged = merged.filter((row) => {
-          if (row.kind !== 'expense') return true;
-          const source = expenseSourceById.get(row.id);
-          return source ? sourceSet.has(source) : false;
-        });
       }
       if (sourceFiles.length > 1) {
         const fileSet = new Set(sourceFiles);
@@ -739,6 +770,7 @@ export function TransactionsPage() {
             row.transaction_ref,
             row.source_file,
             row.source,
+            row.invoice_number,
             row.payment_method,
             row.card_last4,
             row.transaction_date,
@@ -790,7 +822,6 @@ export function TransactionsPage() {
       // Multi section/source/file/search still need client totals from the loaded set.
       const clientSideFiltered =
         sections.length > 1 ||
-        sources.length > 1 ||
         sourceFiles.length > 1 ||
         Boolean(deferredSearch.trim());
       if (clientSideFiltered) {
@@ -901,7 +932,8 @@ export function TransactionsPage() {
       page,
       sections,
       sourceFiles,
-      sources,
+      sortDir,
+      sortKey,
       useServerPaging,
     ]);
 
@@ -967,7 +999,6 @@ export function TransactionsPage() {
             ? api.getAllExpenses({
                 ...listFilters,
                 category: apiSection,
-                source: apiSource,
                 paid_by_resident: expenseResidentFilter,
                 paid_by_owner: expenseOwnerFilter,
                 include_running_balance: false,
@@ -979,7 +1010,7 @@ export function TransactionsPage() {
             includeDeposits ? depositPage.items : [],
             includeExpenses ? expensePage.items : [],
           ),
-          { kinds, alertFilters, sections, sources, sourceFiles },
+          { kinds, alertFilters, sections, sources: [], sourceFiles },
         );
         if (deferredSearch.trim()) {
           rows = rows.filter((row) =>
@@ -994,6 +1025,7 @@ export function TransactionsPage() {
               row.transaction_ref,
               row.source_file,
               row.source,
+              row.invoice_number,
               row.payment_method,
               row.card_last4,
               row.transaction_date,
@@ -1019,7 +1051,6 @@ export function TransactionsPage() {
       dateFrom ||
       dateTo ||
       sections.length ||
-      sources.length ||
       sourceFiles.length ||
       search.trim(),
   );
@@ -1034,7 +1065,6 @@ export function TransactionsPage() {
     setDateFrom(undefined);
     setDateTo(undefined);
     setSections([]);
-    setSources([]);
     setSourceFiles([]);
     setSearch('');
     setPage(1);
@@ -1086,6 +1116,164 @@ export function TransactionsPage() {
     requestDelete(editForm.kind, editForm.id);
   }
 
+  function closeOcrReview() {
+    setOcrReview(null);
+    ocrWaitRef.current?.();
+    ocrWaitRef.current = null;
+  }
+
+  async function reviewReceiptFiles(
+    files: File[],
+    target: 'expense' | 'deposit' | 'edit',
+  ) {
+    const receipt = files.find(isReceiptFile);
+    if (!receipt) return;
+    setOcrBusy(true);
+    setFormError(null);
+    setEditError(null);
+    try {
+      const result = await api.ocrReceipt(
+        receipt,
+        target === 'deposit' ? 'deposit' : target === 'expense' ? 'expense' : 'auto',
+      );
+      const current: OcrCurrentValues =
+        target === 'expense'
+          ? {
+              property: form.property_id,
+              transaction_date: form.transaction_date ?? '',
+              amount: form.amount ?? '',
+              invoice_number: form.invoice_number ?? '',
+              notes: form.description ?? '',
+              vendor_name: form.vendor_name ?? '',
+              category: form.category ?? '',
+              source: form.source ?? '',
+              payment_method: form.payment_method ?? '',
+            }
+          : target === 'deposit'
+            ? {
+                property: depositForm.property_id,
+                transaction_date: depositForm.transaction_date ?? '',
+                amount: depositForm.amount ?? '',
+                invoice_number: depositForm.invoice_number ?? '',
+                notes: depositForm.description ?? '',
+                source: depositForm.source ?? '',
+              }
+            : {
+                property: editForm?.property_id ?? '',
+                transaction_date: editForm?.transaction_date ?? '',
+                amount: editForm?.amount ?? '',
+                invoice_number: editForm?.invoice_number ?? '',
+                notes: editForm?.notes ?? '',
+                vendor_name: editForm?.company ?? '',
+                category: editForm?.section ?? '',
+                source: editForm?.source ?? '',
+                payment_method: editForm?.payment_method ?? '',
+              };
+      const fields: OcrFieldKey[] =
+        target === 'deposit'
+          ? ['property', 'transaction_date', 'amount', 'invoice_number', 'notes', 'source']
+          : [
+              'property',
+              'transaction_date',
+              'amount',
+              'invoice_number',
+              'notes',
+              'vendor_name',
+              'category',
+              'source',
+              'payment_method',
+            ];
+      setOcrReview({ target, result, current, fields });
+      setOcrBusy(false);
+      await new Promise<void>((resolve) => {
+        ocrWaitRef.current = resolve;
+      });
+    } catch (error) {
+      if (target === 'edit') setEditError(error);
+      else setFormError(error);
+    } finally {
+      setOcrBusy(false);
+    }
+  }
+
+  function applyOcrFields(selected: OcrFieldKey[]) {
+    if (!ocrReview) return;
+    const { result, target } = ocrReview;
+    const property = result.property_id
+      ? properties.find((item) => item.id === result.property_id)
+      : undefined;
+    if (target === 'expense') {
+      setForm((current) => ({
+        ...current,
+        property_id: selected.includes('property') && result.property_id ? result.property_id : current.property_id,
+        transaction_date:
+          selected.includes('transaction_date') && result.transaction_date
+            ? result.transaction_date
+            : current.transaction_date,
+        amount: selected.includes('amount') && result.amount ? String(result.amount) : current.amount,
+        invoice_number:
+          selected.includes('invoice_number') && result.invoice_number
+            ? result.invoice_number
+            : current.invoice_number,
+        description: selected.includes('notes') && result.notes ? result.notes : current.description,
+        vendor_name:
+          selected.includes('vendor_name') && result.vendor_name ? result.vendor_name : current.vendor_name,
+        category: selected.includes('category') && result.category ? result.category : current.category,
+        source: selected.includes('source') && result.source ? result.source : current.source,
+        payment_method:
+          selected.includes('payment_method') && result.payment_method
+            ? result.payment_method
+            : current.payment_method,
+        paid_by_resident:
+          selected.includes('payment_method') && result.payment_method === 'owner_personal'
+            ? true
+            : current.paid_by_resident,
+      }));
+      if (selected.includes('property') && property) setFormOwnerId(property.owner_id);
+    } else if (target === 'deposit') {
+      setDepositForm((current) => ({
+        ...current,
+        property_id: selected.includes('property') && result.property_id ? result.property_id : current.property_id,
+        transaction_date:
+          selected.includes('transaction_date') && result.transaction_date
+            ? result.transaction_date
+            : current.transaction_date,
+        amount: selected.includes('amount') && result.amount ? String(result.amount) : current.amount,
+        invoice_number:
+          selected.includes('invoice_number') && result.invoice_number
+            ? result.invoice_number
+            : current.invoice_number,
+        description: selected.includes('notes') && result.notes ? result.notes : current.description,
+        source: selected.includes('source') && result.source ? result.source : current.source,
+      }));
+      if (selected.includes('property') && property) setDepositOwnerId(property.owner_id);
+    } else {
+      patchEdit({
+        ...(selected.includes('property') && result.property_id
+          ? { property_id: result.property_id, owner_id: property?.owner_id ?? editForm?.owner_id ?? '' }
+          : {}),
+        ...(selected.includes('transaction_date') && result.transaction_date
+          ? { transaction_date: result.transaction_date }
+          : {}),
+        ...(selected.includes('amount') && result.amount ? { amount: String(result.amount) } : {}),
+        ...(selected.includes('invoice_number') && result.invoice_number
+          ? { invoice_number: result.invoice_number }
+          : {}),
+        ...(selected.includes('notes') && result.notes ? { notes: result.notes } : {}),
+        ...(selected.includes('vendor_name') && result.vendor_name ? { company: result.vendor_name } : {}),
+        ...(selected.includes('category') && result.category ? { section: result.category } : {}),
+        ...(selected.includes('source') && result.source ? { source: result.source } : {}),
+        ...(selected.includes('payment_method') && result.payment_method
+          ? {
+              payment_method: result.payment_method,
+              paid_by_resident: result.payment_method === 'owner_personal',
+            }
+          : {}),
+      });
+    }
+    closeOcrReview();
+  }
+
   function patchEdit(patch: Partial<TransactionEditForm>) {
     setEditForm((current) => (current ? { ...current, ...patch } : current));
   }
@@ -1130,6 +1318,47 @@ export function TransactionsPage() {
     );
   }
 
+  function prefillOwnerProperty() {
+    const property =
+      propertyIds.length === 1
+        ? properties.find((item) => item.id === propertyIds[0])
+        : undefined;
+    const ownerId =
+      ownerIds.length === 1 ? ownerIds[0] : property?.owner_id ?? '';
+    return {
+      ownerId,
+      propertyId: property?.id ?? '',
+    };
+  }
+
+  const filterProperty =
+    propertyIds.length === 1
+      ? properties.find((item) => item.id === propertyIds[0])
+      : undefined;
+  const filterOwnerId =
+    ownerIds.length === 1 ? ownerIds[0] : filterProperty?.owner_id;
+  const filterOwner = filterOwnerId
+    ? owners.find((item) => item.id === filterOwnerId)
+    : undefined;
+  const filterContextLabel = [
+    filterOwner ? `Owner: ${filterOwner.name}` : null,
+    filterProperty
+      ? `Property: ${filterProperty.client_prop_id} — ${filterProperty.name}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  function toggleSort(nextKey: TransactionSortKey) {
+    if (sortKey === nextKey) {
+      setSortDir((current) => (current === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortKey(nextKey);
+      setSortDir('desc');
+    }
+    setPage(1);
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-nowrap items-center justify-between gap-3">
@@ -1151,30 +1380,12 @@ export function TransactionsPage() {
           <button
             type="button"
             onClick={() => {
-              setShowDepositForm((current) => {
-                const next = !current;
-                if (next) {
-                  setDepositForm(makeEmptyDepositForm());
-                  setDepositOwnerId('');
-                  setFormError(null);
-                  setShowForm(false);
-                  setShowUpload(false);
-                }
-                return next;
-              });
-            }}
-            className="btn-primary shrink-0"
-          >
-            {showDepositForm ? 'Cancel' : 'Add deposit'}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
               setShowForm((current) => {
                 const next = !current;
                 if (next) {
-                  setForm(makeEmptyForm());
-                  setFormOwnerId('');
+                  const prefill = prefillOwnerProperty();
+                  setForm({ ...makeEmptyForm(), property_id: prefill.propertyId });
+                  setFormOwnerId(prefill.ownerId);
                   setFormError(null);
                   setShowDepositForm(false);
                   setShowUpload(false);
@@ -1189,6 +1400,29 @@ export function TransactionsPage() {
           <button
             type="button"
             onClick={() => {
+              setShowDepositForm((current) => {
+                const next = !current;
+                if (next) {
+                  const prefill = prefillOwnerProperty();
+                  setDepositForm({
+                    ...makeEmptyDepositForm(),
+                    property_id: prefill.propertyId,
+                  });
+                  setDepositOwnerId(prefill.ownerId);
+                  setFormError(null);
+                  setShowForm(false);
+                  setShowUpload(false);
+                }
+                return next;
+              });
+            }}
+            className="btn-primary shrink-0"
+          >
+            {showDepositForm ? 'Cancel' : 'Add advance'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               void handleExportCsv();
             }}
             disabled={exportingCsv || isLoading}
@@ -1199,6 +1433,9 @@ export function TransactionsPage() {
         </div>
       </div>
 
+      {filterContextLabel ? (
+        <p className="text-sm text-slate-600 dark:text-slate-300">{filterContextLabel}</p>
+      ) : null}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card
           title="Inflow"
@@ -1239,10 +1476,9 @@ export function TransactionsPage() {
 
       {showDepositForm ? (
         <section className="panel p-4">
-          <h3 className="subheading">New deposit</h3>
+          <h3 className="subheading">New advance</h3>
           <p className="mt-1 text-sm text-muted">
-            Fields use the same names as your Excel sheet (Section, Notes, Method, Source,
-            Company).
+            Fields use the same names as your Excel sheet (Section, Notes, Method, Company).
           </p>
           <form
             className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3"
@@ -1262,7 +1498,8 @@ export function TransactionsPage() {
               createDepositMutation.mutate({
                 ...depositForm,
                 category: depositForm.category?.trim() || 'Inflow',
-                source: depositForm.source || 'manual_company',
+                source: depositForm.source?.trim() || '',
+                invoice_number: depositForm.invoice_number?.trim() || undefined,
                 payment_method: depositForm.payment_method || 'company_account',
                 vendor_name: depositForm.vendor_name?.trim() || undefined,
                 description: depositForm.description?.trim() || undefined,
@@ -1357,29 +1594,6 @@ export function TransactionsPage() {
             </label>
             <label className="text-sm">
               <span className="label-text">
-                <Tooltip content="How this deposit was recorded (e.g. bank statement).">
-                  Source
-                </Tooltip>
-              </span>
-              <select
-                className="field"
-                value={depositForm.source ?? 'manual_company'}
-                onChange={(event) =>
-                  setDepositForm((current) => ({
-                    ...current,
-                    source: event.target.value,
-                  }))
-                }
-              >
-                {SOURCES.map((item) => (
-                  <option key={item} value={item}>
-                    {label(item)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-sm">
-              <span className="label-text">
                 <Tooltip content="Excel Company — payer or counterparty name.">
                   Company
                 </Tooltip>
@@ -1433,7 +1647,7 @@ export function TransactionsPage() {
                 }
               />
               <span className="label-text mb-0">
-                <Tooltip content="Bank refund or partial return. Kept as its own deposit.">
+                <Tooltip content="Bank refund or partial return. Kept as its own advance.">
                   Payback
                 </Tooltip>
               </span>
@@ -1461,6 +1675,44 @@ export function TransactionsPage() {
                 </select>
               </label>
             ) : null}
+            <label className="text-sm">
+              <span className="label-text">
+                <Tooltip content="Optional free text. Leave blank if there is no source.">
+                  Source
+                </Tooltip>
+              </span>
+              <input
+                type="text"
+                className="field"
+                placeholder="Optional source"
+                value={depositForm.source ?? ''}
+                onChange={(event) =>
+                  setDepositForm((current) => ({
+                    ...current,
+                    source: event.target.value,
+                  }))
+                }
+              />
+            </label>
+            <label className="text-sm">
+              <span className="label-text">
+                <Tooltip content="Excel Reciept / invoice number. Optional.">
+                  Invoice number
+                </Tooltip>
+              </span>
+              <input
+                type="text"
+                className="field"
+                placeholder="Optional invoice number"
+                value={depositForm.invoice_number ?? ''}
+                onChange={(event) =>
+                  setDepositForm((current) => ({
+                    ...current,
+                    invoice_number: event.target.value,
+                  }))
+                }
+              />
+            </label>
             <label className="text-sm md:col-span-2 xl:col-span-3">
               <span className="label-text">
                 <Tooltip content="Excel Notes — free text about the row.">Notes</Tooltip>
@@ -1483,6 +1735,7 @@ export function TransactionsPage() {
                 kind="deposit"
                 pendingFiles={depositFiles}
                 onPendingFilesChange={setDepositFiles}
+                onReceiptFiles={(files) => reviewReceiptFiles(files, 'deposit')}
               />
             </div>
             {formError && showDepositForm ? (
@@ -1496,7 +1749,7 @@ export function TransactionsPage() {
                 disabled={createDepositMutation.isPending}
                 className="btn-primary"
               >
-                {createDepositMutation.isPending ? 'Saving...' : 'Save deposit'}
+                {createDepositMutation.isPending ? 'Saving...' : 'Save advance'}
               </button>
             </div>
           </form>
@@ -1507,7 +1760,7 @@ export function TransactionsPage() {
         <section className="panel p-4">
           <h3 className="subheading">New expense</h3>
           <p className="mt-1 text-sm text-muted">
-            Fields use the same names as your Excel sheet (Section, Notes, Method, Source, Company).
+            Fields use the same names as your Excel sheet (Section, Notes, Method, Company).
           </p>
           <form
             className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3"
@@ -1531,13 +1784,13 @@ export function TransactionsPage() {
                   ? `${section} | ${form.description.trim()}`
                   : section,
                 vendor_name: form.vendor_name?.trim() || undefined,
-                source:
-                  form.payment_method === 'credit_card'
-                    ? 'credit_card'
-                    : form.source || 'manual_company',
+                source: form.source?.trim() || '',
+                invoice_number: form.invoice_number?.trim() || undefined,
                 payment_method: form.payment_method || 'company_account',
                 card_last4:
                   form.payment_method === 'credit_card' ? form.card_last4 || null : null,
+                paid_by_resident: Boolean(form.paid_by_resident),
+                paid_by_owner: Boolean(form.paid_by_owner),
               });
             }}
       >
@@ -1599,25 +1852,24 @@ export function TransactionsPage() {
             </label>
             <div className="text-sm">
               <span className="label-text">
-                <Tooltip content="How this was paid — cash, a company card, or the bank.">
+                <Tooltip content="How this was paid — Leumi account, credit card, He/She paid, cash, or check.">
                   Paid with
                 </Tooltip>
               </span>
               <PaidWithSelect
                 cards={creditCards}
+                expenseOptions
                 paymentMethod={form.payment_method}
                 cardLast4={form.card_last4}
+                paidByResident={Boolean(form.paid_by_resident)}
+                paidByOwner={Boolean(form.paid_by_owner)}
                 onChange={(next) =>
                   setForm((current) => ({
                     ...current,
                     payment_method: next.payment_method,
                     card_last4: next.card_last4,
-                    source:
-                      next.payment_method === 'credit_card'
-                        ? 'credit_card'
-                        : current.source === 'credit_card'
-                          ? 'manual_company'
-                          : current.source,
+                    paid_by_resident: Boolean(next.paid_by_resident),
+                    paid_by_owner: Boolean(next.paid_by_owner),
                   }))
                 }
               />
@@ -1627,26 +1879,6 @@ export function TransactionsPage() {
                 </p>
               ) : null}
             </div>
-            <label className="text-sm">
-              <span className="label-text">
-                <Tooltip content="How this expense was recorded (e.g. standing order).">
-                  Source
-                </Tooltip>
-              </span>
-              <select
-                className="field"
-                value={form.source}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, source: event.target.value }))
-                }
-              >
-                {SOURCES.map((item) => (
-                  <option key={item} value={item}>
-                    {label(item)}
-                  </option>
-                ))}
-              </select>
-            </label>
             <label className="text-sm">
               <span className="label-text">
                 <Tooltip content="Excel Company — vendor or payee name.">Company</Tooltip>
@@ -1660,6 +1892,41 @@ export function TransactionsPage() {
                   setForm((current) => ({ ...current, vendor_name: event.target.value }))
                 }
           />
+            </label>
+            <label className="text-sm">
+              <span className="label-text">
+                <Tooltip content="Optional free text. Leave blank if there is no source.">
+                  Source
+                </Tooltip>
+              </span>
+              <input
+                type="text"
+                className="field"
+                placeholder="Optional source"
+                value={form.source ?? ''}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, source: event.target.value }))
+                }
+              />
+            </label>
+            <label className="text-sm">
+              <span className="label-text">
+                <Tooltip content="Excel Reciept / invoice number. Optional.">
+                  Invoice number
+                </Tooltip>
+              </span>
+              <input
+                type="text"
+                className="field"
+                placeholder="Optional invoice number"
+                value={form.invoice_number ?? ''}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    invoice_number: event.target.value,
+                  }))
+                }
+              />
             </label>
             <label className="text-sm md:col-span-2 xl:col-span-3">
               <span className="label-text">
@@ -1680,6 +1947,7 @@ export function TransactionsPage() {
                 kind="expense"
                 pendingFiles={expenseFiles}
                 onPendingFilesChange={setExpenseFiles}
+                onReceiptFiles={(files) => reviewReceiptFiles(files, 'expense')}
               />
             </div>
             {formError && showForm ? (
@@ -1762,7 +2030,7 @@ export function TransactionsPage() {
               />
               <SearchableMultiSelect
                 label="Type"
-                tip="Deposit/Expense match Excel Inflow/Amount. Rental, He/She, Owner paid, Bank statement, Nearly CC, and Created from verification are separate lanes you can filter."
+                tip="Advance/Expense match Excel Inflow/Amount. Rental, He/She, Owner paid, Bank statement, Nearly CC, and Created from verification are separate lanes you can filter."
                 options={typeOptions}
                 selected={kinds}
                 onChange={(next) => {
@@ -1801,18 +2069,6 @@ export function TransactionsPage() {
                 searchPlaceholder="Search section…"
               />
               <SearchableMultiSelect
-                label="Source"
-                tip="How the expense was recorded."
-                options={sourceOptions}
-                selected={sources}
-                onChange={(next) => {
-                  setSources(next);
-              resetPage();
-            }}
-                placeholder="All sources"
-                searchPlaceholder="Search source…"
-              />
-              <SearchableMultiSelect
                 label="Source file"
                 tip="Original import/upload filename for the row."
                 options={sourceFileOptions}
@@ -1837,8 +2093,12 @@ export function TransactionsPage() {
         ) : null}
         <div className="w-full min-w-0 overflow-x-auto">
           <table className="table-shell table-shell-wide">
-            <TransactionTableColgroup actionsColWidth="w-[16%]" />
-            <TransactionTableHeader />
+            <TransactionTableColgroup actionsColWidth="w-[9%]" />
+            <TransactionTableHeader
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onSort={toggleSort}
+            />
             <tbody>
               {items.map((row) => {
                 const isEditing =
@@ -1936,7 +2196,8 @@ export function TransactionsPage() {
                                 ) : null}
                                 <ConfirmButton
                                   label="Delete"
-                                  confirmLabel="Confirm delete"
+                                  confirmLabel="Click again to delete"
+                                  icon={<TrashIcon />}
                                   disabled={
                                     writeOffAwaitingMutation.isPending ||
                                     recordAwaitingReturnMutation.isPending ||
@@ -1982,7 +2243,7 @@ export function TransactionsPage() {
                     </tr>
                     {isEditing ? (
                       <tr className="bg-slate-50/80 dark:bg-slate-900/40">
-                        <td colSpan={13} className="p-0">
+                        <td colSpan={15} className="p-0">
                           <div className="box-border max-w-full px-4 py-4">
                             <div className="grid max-w-full gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                               <OwnerPropertyFields
@@ -2031,16 +2292,17 @@ export function TransactionsPage() {
                                     <span className="label-text">Paid with</span>
                                     <PaidWithSelect
                                       cards={creditCards}
+                                      expenseOptions
                                       paymentMethod={editForm.payment_method}
                                       cardLast4={editForm.card_last4}
+                                      paidByResident={editForm.paid_by_resident}
+                                      paidByOwner={editForm.paid_by_owner}
                                       onChange={(next) =>
                                         patchEdit({
                                           payment_method: next.payment_method,
                                           card_last4: next.card_last4,
-                                          source:
-                                            next.payment_method === 'credit_card'
-                                              ? 'credit_card'
-                                              : editForm.source,
+                                          paid_by_resident: Boolean(next.paid_by_resident),
+                                          paid_by_owner: Boolean(next.paid_by_owner),
                                         })
                                       }
                                     />
@@ -2056,28 +2318,6 @@ export function TransactionsPage() {
                                       }
           />
         </label>
-                                  <label className="text-sm min-w-0">
-              <span className="label-text">Source</span>
-              <select
-                className="field"
-                                      value={editForm.source}
-                                      onChange={(event) =>
-                                        patchEdit({ source: event.target.value })
-                                      }
-                                    >
-                {SOURCES.map((item) => (
-                  <option key={item} value={item}>
-                    {label(item)}
-                  </option>
-                ))}
-                                      {editForm.source &&
-                                      !(SOURCES as readonly string[]).includes(editForm.source) ? (
-                                        <option value={editForm.source}>
-                                          {label(editForm.source)}
-                                        </option>
-                                      ) : null}
-              </select>
-            </label>
           </>
                               ) : (
                                 <>
@@ -2140,6 +2380,28 @@ export function TransactionsPage() {
                                   ) : null}
                                 </>
                               )}
+                              <label className="text-sm min-w-0">
+                                <span className="label-text">Source</span>
+                                <input
+                                  type="text"
+                                  className="field"
+                                  placeholder="Optional source"
+                                  value={editForm.source}
+                                  onChange={(event) => patchEdit({ source: event.target.value })}
+                                />
+                              </label>
+                              <label className="text-sm min-w-0">
+                                <span className="label-text">Invoice number</span>
+                                <input
+                                  type="text"
+                                  className="field"
+                                  placeholder="Optional invoice number"
+                                  value={editForm.invoice_number}
+                                  onChange={(event) =>
+                                    patchEdit({ invoice_number: event.target.value })
+                                  }
+                                />
+                              </label>
                               <label className="text-sm min-w-0 sm:col-span-2 lg:col-span-3 xl:col-span-4">
                                 <span className="label-text">Notes</span>
                                 <input
@@ -2153,6 +2415,7 @@ export function TransactionsPage() {
                                 <TransactionAttachmentsField
                                   kind={editForm.kind}
                                   transactionId={editForm.id}
+                                  onReceiptFiles={(files) => reviewReceiptFiles(files, 'edit')}
                                 />
                               </div>
                               {editError ? (
@@ -2248,6 +2511,16 @@ export function TransactionsPage() {
           </div>
         </div>
       </section>
+      {ocrReview ? (
+        <ReceiptOcrReview
+          result={ocrReview.result}
+          current={ocrReview.current}
+          fields={ocrReview.fields}
+          busy={ocrBusy}
+          onApply={applyOcrFields}
+          onSkip={closeOcrReview}
+        />
+      ) : null}
     </div>
   );
 }

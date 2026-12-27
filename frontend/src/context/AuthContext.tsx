@@ -5,9 +5,15 @@ type AuthContextValue = {
   isAdmin: boolean;
   configured: boolean;
   ready: boolean;
+  isSignedIn: boolean;
+  username: string | null;
+  email: string | null;
   login: (password: string) => Promise<void>;
   logout: () => void;
   refresh: () => Promise<void>;
+  signIn: (username: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -16,6 +22,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [configured, setConfigured] = useState(false);
   const [ready, setReady] = useState(false);
+  const [isSignedIn, setIsSignedIn] = useState(false);
+  const [username, setUsername] = useState<string | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -27,14 +36,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch {
       setIsAdmin(false);
-    } finally {
-      setReady(true);
+    }
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const session = await api.getUserSession();
+      setIsSignedIn(session.authenticated);
+      setUsername(session.username);
+      setEmail(session.email);
+    } catch {
+      setIsSignedIn(false);
+      setUsername(null);
+      setEmail(null);
     }
   }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    void (async () => {
+      await Promise.all([refresh(), refreshUser()]);
+      setReady(true);
+    })();
+  }, [refresh, refreshUser]);
 
   const login = useCallback(
     async (password: string) => {
@@ -51,9 +74,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsAdmin(false);
   }, []);
 
+  const signIn = useCallback(async (nextUsername: string, password: string) => {
+    const result = await api.userLogin(nextUsername, password);
+    setIsSignedIn(result.authenticated);
+    setUsername(result.username);
+    setEmail(result.email);
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await api.userLogout();
+    } finally {
+      setIsSignedIn(false);
+      setUsername(null);
+      setEmail(null);
+    }
+  }, []);
+
   const value = useMemo(
-    () => ({ isAdmin, configured, ready, login, logout, refresh }),
-    [isAdmin, configured, ready, login, logout, refresh],
+    () => ({
+      isAdmin,
+      configured,
+      ready,
+      isSignedIn,
+      username,
+      email,
+      login,
+      logout,
+      refresh,
+      signIn,
+      signOut,
+      refreshUser,
+    }),
+    [
+      isAdmin,
+      configured,
+      ready,
+      isSignedIn,
+      username,
+      email,
+      login,
+      logout,
+      refresh,
+      signIn,
+      signOut,
+      refreshUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

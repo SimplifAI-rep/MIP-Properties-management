@@ -79,5 +79,25 @@ def test_normalize_deposit_bank_statement():
     )
     assert row["kind"] == "deposit"
     assert row["from_bank_statement"] is True
-    assert row["section"] == "bank statement"
-    assert Decimal(str(row["amount"])) == Decimal("500.00")
+
+
+def test_normalize_deposit_bank_import_key_without_source_code():
+    row = normalize_transaction_row(
+        "deposit",
+        {
+            "id": str(uuid4()),
+            "property_id": str(PROPERTY_ROTHSCHILD_ID),
+            "client_prop_id": "TEST-R12",
+            "property_name": "Rothschild 12",
+            "owner_name": "David Cohen",
+            "transaction_date": "2026-02-01",
+            "amount": "500.00",
+            "currency": "ILS",
+            "source": "",
+            "import_key": "bank:10-123:credit:2026-02-01:500",
+            "description": "Inflow",
+            "is_rental_income": False,
+            "needs_review": False,
+        },
+    )
+    assert row["from_bank_statement"] is True

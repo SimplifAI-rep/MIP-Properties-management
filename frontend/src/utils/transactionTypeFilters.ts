@@ -1,6 +1,6 @@
 import type { Transaction } from '../types';
 
-/** Filters that match Excel money lanes + Deposit/Expense. */
+/** Filters that match Excel money lanes + Advance/Expense. */
 export type TypeFilterKind =
   | 'deposit'
   | 'expense'
@@ -22,7 +22,7 @@ export const DEFAULT_TYPE_KINDS: TypeFilterKind[] = [
 ];
 
 export const TYPE_FILTER_OPTIONS: { value: TypeFilterKind; label: string }[] = [
-  { value: 'deposit', label: 'Deposit (Inflow)' },
+  { value: 'deposit', label: 'Advance (Inflow)' },
   { value: 'expense', label: 'Expense (Amount)' },
   { value: 'rental_income', label: 'Rental income' },
   { value: 'he_she_paid', label: 'He/She paid' },

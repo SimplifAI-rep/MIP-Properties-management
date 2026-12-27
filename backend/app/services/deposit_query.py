@@ -13,6 +13,7 @@ from app.models.expected_deposit import ExpectedDeposit
 from app.models.owner import Owner
 from app.models.property import Property
 from app.schemas import DepositCreate, DepositGap, DepositRead, DepositUpdate
+from app.services.bank_statement_origin import is_bank_statement_row, list_sort_clause
 from app.services.running_balance import compute_running_balances
 from app.services.source_file import (
     load_batch_filenames,
@@ -24,6 +25,11 @@ from app.services.transaction_filters import (
     collect_deposit_summary_filters,
     deposit_company_float_clause,
 )
+
+
+def _normalize_invoice_number(value: str | None) -> str | None:
+    text = (value or "").strip()
+    return text[:100] if text else None
 
 
 def deposit_to_read(
@@ -53,11 +59,17 @@ def deposit_to_read(
         currency=deposit.currency,
         reference=deposit.reference,
         description=deposit.description,
-        source=deposit.source,
+        source=deposit.source or "",
+        created_at=getattr(deposit, "created_at", None),
+        from_bank_statement=is_bank_statement_row(
+            source=deposit.source,
+            import_key=getattr(deposit, "import_key", None),
+        ),
         is_rental_income=bool(deposit.is_rental_income),
         is_payback=bool(getattr(deposit, "is_payback", False)),
         payback_of_expense_id=getattr(deposit, "payback_of_expense_id", None),
         receipt_ref=deposit.receipt_ref,
+        invoice_number=getattr(deposit, "invoice_number", None),
         source_file=resolve_source_file(
             source_file=deposit.source_file,
             receipt_ref=deposit.receipt_ref,
@@ -99,6 +111,8 @@ def list_deposits(
     page: int = 1,
     page_size: int = 50,
     include_running_balance: bool = True,
+    sort_by: str | None = None,
+    sort_dir: str | None = None,
 ) -> tuple[list[DepositRead], int]:
     page_size = min(max(page_size, 1), 2000)
     page = max(page, 1)
@@ -114,7 +128,7 @@ def list_deposits(
         .join(Property, Deposit.property_id == Property.id)
         .join(Owner, Property.owner_id == Owner.id)
         .outerjoin(BankAccount, Deposit.bank_account_id == BankAccount.id)
-        .order_by(Deposit.transaction_date.desc())
+        .order_by(list_sort_clause(Deposit, sort_by, sort_dir))
     )
     stmt = apply_deposit_list_filters(
         stmt,
@@ -379,7 +393,8 @@ def create_deposit(db: Session, payload: DepositCreate) -> DepositRead:
         currency=payload.currency,
         reference=payload.reference,
         description=payload.description,
-        source=payload.source or "manual_entry",
+        source=(payload.source or "").strip(),
+        invoice_number=_normalize_invoice_number(payload.invoice_number),
         is_rental_income=bool(payload.is_rental_income) and not payload.is_payback,
     )
     from app.services.payback import apply_payback_fields
@@ -405,7 +420,7 @@ def create_deposit(db: Session, payload: DepositCreate) -> DepositRead:
 def update_deposit(db: Session, deposit_id: UUID, payload: DepositUpdate) -> DepositRead:
     deposit = db.get(Deposit, deposit_id)
     if not deposit:
-        raise HTTPException(status_code=404, detail="Deposit not found")
+        raise HTTPException(status_code=404, detail="Advance not found")
 
     data = payload.model_dump(exclude_unset=True)
     property_id = data.get("property_id", deposit.property_id)
@@ -444,6 +459,10 @@ def update_deposit(db: Session, deposit_id: UUID, payload: DepositUpdate) -> Dep
     is_payback = data.pop("is_payback", None)
     payback_of_expense_id = data.pop("payback_of_expense_id", None)
 
+    if "source" in data:
+        data["source"] = (data.get("source") or "").strip()
+    if "invoice_number" in data:
+        data["invoice_number"] = _normalize_invoice_number(data.get("invoice_number"))
     for key, value in data.items():
         setattr(deposit, key, value)
 
@@ -499,6 +518,6 @@ def update_deposit(db: Session, deposit_id: UUID, payload: DepositUpdate) -> Dep
 def delete_deposit(db: Session, deposit_id: UUID) -> None:
     deposit = db.get(Deposit, deposit_id)
     if not deposit:
-        raise HTTPException(status_code=404, detail="Deposit not found")
+        raise HTTPException(status_code=404, detail="Advance not found")
     db.delete(deposit)
     db.commit()

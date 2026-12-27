@@ -23,9 +23,11 @@ Do this **before** pointing env vars at `/var/data` if the service is still on F
 | `STORAGE_DIR` | `/var/data/storage` |
 | `CORS_ORIGINS` | `http://localhost:5173,https://your-app.vercel.app` |
 | `CORS_ORIGIN_REGEX` | `https://.*\.vercel\.app` |
-| `LLM_API_KEY` | (optional) your OpenAI key |
-| `ADMIN_PASSWORD` | (required for admin login / DB reset) a strong password |
+| `LLM_API_KEY` | (optional) your OpenAI key for AI Query and Import from file. Receipt attach OCR is local and does not need this key |
+| `ADMIN_PASSWORD` | (required for admin login / DB reset / user invites) a strong password |
 | `ADMIN_TOKEN_SECRET` | leave unset for current token signing. Set later if you want a separate HMAC secret; changing it logs admins out |
+| `APP_PUBLIC_URL` | the live Vercel URL, used in invite and password-reset emails |
+| `SMTP_HOST` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_FROM_EMAIL` | required to send invites and reset links |
 | `ENABLE_API_DOCS` | leave unset (docs stay on, same as today). Set `false` later if you want `/docs` hidden |
 | `DEBUG_ERRORS` | leave unset (current error text stays). Set `false` later to hide unexpected internals |
 
@@ -34,7 +36,7 @@ Automatic error-report emails redact amounts, emails, card last4, file paths, an
 5. Save → wait for redeploy → open `https://YOUR-SERVICE.onrender.com/api/v1/health` → `{"status":"ok"}`
 6. In the Vercel app: **Data Import** with ClientData Excel files (use admin login if you reset). The disk DB starts empty after first attach.
 
-If you use **Blueprint** (`render.yaml` at repo root): it already sets `plan: starter`, the `/var/data` disk, and the env defaults above. Sync/apply the blueprint, then still set `ADMIN_PASSWORD` / `LLM_API_KEY` / your real `CORS_ORIGINS` in the dashboard (`sync: false` secrets).
+If you use **Blueprint** (`render.yaml` at repo root): it already sets `plan: starter`, the `/var/data` disk, and the env defaults above. Sync/apply the blueprint, then still set `ADMIN_PASSWORD` / your real `CORS_ORIGINS` in the dashboard (`sync: false` secrets). Set `LLM_API_KEY` only if you want OpenAI for AI Query or Import from file.
 
 ### B. Manual service settings (reference)
 
@@ -51,6 +53,7 @@ If you use **Blueprint** (`render.yaml` at repo root): it already sets `plan: st
 ### Notes
 
 - Only files under `/var/data` persist. Do **not** leave `DATABASE_URL` / `STORAGE_DIR` on the default project paths.
+- Receipt attach OCR runs on the API server. The first receipt read downloads about 190 MB of Hebrew/English models into `STORAGE_DIR/ocr-models` (`/var/data/storage/ocr-models` in production) and reuses that cache after later deploys.
 - A service with a disk is **single-instance**; zero-downtime rolling deploys are disabled (brief downtime on each deploy is expected).
 - After attaching a new disk, **re-import** ClientData — previous ephemeral DB is not copied automatically.
 - Do **not** run `scripts/import_client_data.py`, seed scripts, or other local CLI rebuild tools on Render. Those tools are local-only and refuse `/var/data`. Use Data Import in the web UI.
@@ -142,7 +145,7 @@ VITE_API_BASE_URL = https://YOUR-RENDER-SERVICE.onrender.com/api/v1
 ## 3. Verify
 
 1. Open `https://YOUR-RENDER-SERVICE.onrender.com/api/v1/health` → `{"status":"ok"}`
-2. Open your Vercel URL → Data Import → load ClientData
+2. Open your Vercel URL → Admin invite the first user → sign in → Data Import → load ClientData
 3. Dashboard shows owners / properties / transactions
 4. Trigger **Manual Deploy** on Render → data still present
 5. Spot-check Transactions, Alerts, AI Query

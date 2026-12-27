@@ -44,7 +44,7 @@ const PROPERTY_STATUS_OPTIONS: { value: PropertyStatusFilter; label: string }[] 
 ];
 
 const ALERT_TYPE_OPTIONS: { value: AlertTypeFilter; label: string }[] = [
-  { value: 'missing_deposit', label: 'Missing deposit' },
+  { value: 'missing_deposit', label: 'Missing advance' },
   { value: 'low_balance', label: 'Low balance' },
   { value: 'missing_date', label: 'Missing date' },
   { value: 'missing_amount', label: 'Missing amount' },
@@ -133,7 +133,7 @@ function typeLabel(alert: AlertItem): string {
     return incompleteReasonKeys(alert).map(reasonLabel).join(' · ');
   }
   if (alert.alert_type === 'unassigned_transaction') return 'Needs assignment';
-  if (alert.alert_type === 'missing_deposit') return 'Missing deposit';
+  if (alert.alert_type === 'missing_deposit') return 'Missing advance';
   if (alert.alert_type === 'low_balance') return 'Low balance';
   if (alert.alert_type === 'duplicate_deposit') return 'Possible duplicate';
   if (alert.alert_type === 'bank_unmatched') return 'Unmatched bank';
@@ -187,7 +187,7 @@ function buildDepositForm(alert: AlertItem): DepositCreate {
     amount: gap?.expected_amount ?? '',
     currency: 'ILS',
     description: gap
-      ? `Manual entry for expected ${label(gap.period_start.slice(0, 7))} deposit`
+      ? `Manual entry for expected ${label(gap.period_start.slice(0, 7))} advance`
       : '',
   };
 }
@@ -512,7 +512,7 @@ export function AlertsPage() {
         <div>
           <h2 className="page-heading">Alerts</h2>
           <p className="page-desc">
-            Review missing deposits, incomplete imports, and uploaded files that need attention.
+            Review missing advances, incomplete imports, and uploaded files that need attention.
           </p>
         </div>
         {alerts.length > 0 ? (
@@ -582,7 +582,7 @@ export function AlertsPage() {
         />
         <SearchableMultiSelect
           label="Type"
-          tip="Missing deposit, low balance, missing date/amount, duplicate, or upload review."
+          tip="Missing advance, low balance, missing date/amount, duplicate, or upload review."
           options={ALERT_TYPE_OPTIONS}
           selected={types}
           onChange={(next) => setTypes(next as AlertTypeFilter[])}
@@ -667,7 +667,7 @@ export function AlertsPage() {
                       </Tooltip>
                     </th>
                     <th className="px-3 py-3 font-medium">
-                      <Tooltip content="Missing deposit, low balance, missing date/amount, duplicate, or upload review.">
+                      <Tooltip content="Missing advance, low balance, missing date/amount, duplicate, or upload review.">
                         Type
                       </Tooltip>
                     </th>
@@ -1074,7 +1074,7 @@ export function AlertsPage() {
                     disabled={resolveMutation.isPending}
                     className="btn-primary"
                   >
-                    {resolveMutation.isPending ? 'Saving...' : 'Add deposit & resolve'}
+                    {resolveMutation.isPending ? 'Saving...' : 'Add advance & resolve'}
                   </button>
                 </form>
               ) : null}

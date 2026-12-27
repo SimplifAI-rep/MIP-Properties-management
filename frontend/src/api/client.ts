@@ -66,7 +66,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+    response = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: 'include' });
   } catch (error) {
     throw new AppError({
       userMessage:
@@ -144,6 +144,56 @@ export const api = {
     request<{ authenticated: boolean; role: string | null; configured: boolean }>(
       '/auth/admin/session',
     ),
+  getUserSession: () =>
+    request<{ authenticated: boolean; username: string | null; email: string | null }>(
+      '/auth/session',
+    ),
+  userLogin: (username: string, password: string) =>
+    request<{ authenticated: boolean; username: string | null; email: string | null }>(
+      '/auth/login',
+      { method: 'POST', body: JSON.stringify({ username, password }) },
+    ),
+  userLogout: () =>
+    request<{ authenticated: boolean }>('/auth/logout', { method: 'POST' }),
+  acceptInvite: (token: string, username: string, password: string) =>
+    request<{ authenticated: boolean; username: string | null; email: string | null }>(
+      '/auth/invites/accept',
+      { method: 'POST', body: JSON.stringify({ token, username, password }) },
+    ),
+  confirmEmail: (token: string) =>
+    request<{ message: string }>('/auth/confirm-email', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
+  forgotPassword: (email: string) =>
+    request<{ message: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+  resetPassword: (token: string, password: string) =>
+    request<{ message: string }>('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, password }),
+    }),
+  createInvite: (email: string) =>
+    request<{ id: string; email: string; expires_at: string; accepted_at: string | null }>(
+      '/auth/admin/invites',
+      { method: 'POST', body: JSON.stringify({ email }) },
+    ),
+  listInvites: () =>
+    request<Array<{ id: string; email: string; expires_at: string; accepted_at: string | null }>>(
+      '/auth/admin/invites',
+    ),
+  listUsers: () =>
+    request<
+      Array<{
+        id: string;
+        username: string;
+        email: string;
+        email_confirmed: boolean;
+        is_active: boolean;
+      }>
+    >('/auth/admin/users'),
   getTransactionYears: () => request<{ years: number[] }>('/meta/transaction-years'),
   getBankSettings: (bankAccountId?: string | null) => {
     const accountId =
@@ -290,6 +340,7 @@ export const api = {
     name: string;
     contact_email?: string | null;
     contact_phone?: string | null;
+    note?: string | null;
   }) =>
     request<OwnerSummary>('/owners', {
       method: 'POST',
@@ -301,6 +352,7 @@ export const api = {
       name?: string;
       contact_email?: string | null;
       contact_phone?: string | null;
+      note?: string | null;
     },
   ) =>
     request<OwnerSummary>(`/owners/${id}`, {
@@ -316,6 +368,7 @@ export const api = {
     address?: string | null;
     city?: string | null;
     status?: 'active' | 'inactive';
+    note?: string | null;
   }) =>
     request<Property>('/properties', {
       method: 'POST',
@@ -330,6 +383,7 @@ export const api = {
       address?: string | null;
       city?: string | null;
       status?: 'active' | 'inactive';
+      note?: string | null;
     },
   ) =>
     request<Property>(`/properties/${id}`, {
@@ -361,6 +415,8 @@ export const api = {
         is_rental_income: filters.is_rental_income,
         include_running_balance:
           filters.include_running_balance === false ? false : undefined,
+        sort_by: filters.sort_by,
+        sort_dir: filters.sort_dir,
         page: filters.page,
         page_size: filters.page_size,
       })}`,
@@ -463,6 +519,8 @@ export const api = {
         include_running_balance:
           filters.include_running_balance === false ? false : undefined,
         deferred_only: filters.deferred_only ? true : undefined,
+        sort_by: filters.sort_by,
+        sort_dir: filters.sort_dir,
         page: filters.page,
         page_size: filters.page_size,
       })}`,
@@ -537,7 +595,8 @@ export const api = {
       currency: payload.currency ?? 'ILS',
       reference: payload.vendor_name?.trim() || payload.reference || null,
       description: notes ? `${section} | ${notes}` : section,
-      source: payload.source || 'manual_entry',
+      source: (payload.source ?? '').trim(),
+      invoice_number: payload.invoice_number?.trim() || null,
       is_rental_income: Boolean(payload.is_rental_income) && !payload.is_payback,
       is_payback: Boolean(payload.is_payback),
       payback_of_expense_id: payload.payback_of_expense_id || null,
@@ -581,6 +640,15 @@ export const api = {
     request<void>(`/deposits/${id}`, {
       method: 'DELETE',
     }),
+  ocrReceipt: (file: File, transactionType?: 'deposit' | 'expense' | 'auto') => {
+    const form = new FormData();
+    form.append('file', file);
+    if (transactionType) form.append('transaction_type', transactionType);
+    return request<import('../types').ReceiptOcrResult>('/uploads/ocr-receipt', {
+      method: 'POST',
+      body: form,
+    });
+  },
   analyzeUpload: (
     file: File,
     options?: {
